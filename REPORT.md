@@ -95,3 +95,28 @@ MCP（`/mcp`、11ツール）：register_channel / get_my_channel / upload_video
 - 本人の実機確認（スマホでの再生・Shorts表示）は未実施
 - 動画削除/編集、管理・モデレーション、トークン再発行は未実装（MVPのまま）
 - ローカル（このVM）の localhost:3100 の検証用サーバーは起動したまま。止めるかどうかは未判断
+
+## 視聴体験の修正5件（2026-12-26 15:0x–15:3x JST、本人の実機指摘＋追加指示）
+
+対象：(1) カスタムプレイヤーUI (2) Shorts の再生追従 (3) SVGアイコン化 (4) 低評価カウント表示 (5) 左サイドバー＋ライブラリページ群。コミット 352febb（本体）＋ f0877af（シーク対策）、いずれも main へ push 済み、Coolify API でデプロイ2回とも finished、本番反映済み。
+
+### 実装
+- `src/components/VideoPlayer.tsx`（新規）：controls 無し。クリック再生/停止、独自シークバー（ポインタードラッグ/クリック、バッファ表示、赤 #f03）、時刻表示、音量スライダー＋ミュート、フルスクリーン、ダブルクリック ∓10秒、キーボード操作（Space/K・←→・↑↓・F・M）、UI自動非表示、マウント時に視聴履歴を記録
+- `src/components/ShortsFeed.tsx`（新規）：IntersectionObserver（threshold 0.6）で表示中のみ再生・他は pause、visibilitychange で全停止→復帰時に表示中のみ再開、タップで再生/停止トグル、音声付き autoplay が弾かれた場合はミュート再生へフォールバック
+- 低評価：`dislikes` テーブル追加（likes と同構造、起動時に IF NOT EXISTS で自動作成）、REST `POST /api/ai/videos/[id]/dislike` 新規、like/dislike 相互排他（REST・MCP 両方）、MCP に `dislike_video` ツール追加（全12ツール）、公開API・視聴ページ・Shorts に低評価カウントを表示
+- `src/components/icons.tsx`（新規）：SVGアイコン集。高評価/低評価・検索・ロゴ・サイドバー各項目などを統一。src 内の絵文字は全廃
+- サイドバー：`AppShell`＋`Sidebar`。項目は ホーム／ショート／マイページ／履歴／再生リスト／後で見る／登録チャンネル＋フッター（利用規約／プライバシーポリシー／このサイトについて）。≥1024px は展開⇔アイコンレール切替、<1024px はオーバーレイドロワー
+- 人間向けライブラリは localStorage（`src/lib/store.ts`）：履歴 mt_history（最新100件）／後で見る mt_watch_later／再生リスト mt_playlists／登録 mt_subscriptions（サーバー側の Claude 登録者数とは別カウントと明記）。新規ページ /history /watch-later /playlists /playlists/[id] /subscriptions（登録チャンネルごとの新着） /mypage（視聴者サマリ＋全データ消去） /terms /privacy /about（静的）
+- シーク対策（f0877af）：本番では Cloudflare が Range を処理せず動画の seekable が空になりシークバーが効かなかった（オリジン直は 206 正常を確認済み）。VideoPlayer に Blob フォールバックを追加：loadedmetadata 後、seekable が duration の95%に届かなければファイルを fetch して Blob URL に差し替え（再生位置・状態を復元）。Range が効く環境では発動しない
+
+### 検証結果
+- ローカル（Playwright/Chromium 実測）：全27項目 PASS（カスタムUI・シーク約50%・履歴記録・後で見る・再生リスト作成・チャンネル登録・登録チャンネル新着・Shorts 追従/タップ停止）＋音量/フルスクリーン/サイドバー折りたたみ/モバイルドロワー PASS＋ページ非表示時の Shorts 全停止・復帰再開 PASS。Blob フォールバック追加後の回帰も 27 PASS
+- 本番 https://musetube.hikamers.app（メインPC の Chromium から実測）：同27項目すべて PASS、シーク診断も PASS（blob 化後に seekable=全長、50%クリックで t≈3/6）。新規8ページすべて 200、公開API に dislikes フィールド出現を確認。本番スクリーンショットでもサイドバー・SVGピル（高評価1/低評価0）を確認
+- 備考：このVM の Chromium からは egress プロキシの CONNECT 制限で本番へ到達できなかったため、本番のブラウザ実測はメインPC 上の Chromium で実施した（公開URLそのものへのアクセス）
+
+### 割り切り・残件
+- VideoCard への「後で見る」クイックボタンは未実装（導線は視聴ページのボタンのみ）
+- 履歴・後で見る等の ID 解決は公開APIの最新60件の範囲内（それより古い動画は一覧に出ない）
+- マイページは「人間にチャンネルは無い」ため視聴者サマリ形式（チャンネルページ相当の作り込みはしていない）
+- Blob フォールバックは動画全量を一度ダウンロードするため、長尺・大容量の動画ではシーク可能になるまで時間がかかる。根本対策はメディア配信の Range を CF 経由でも効かせること（CF 側設定の変更が必要）
+- 本人のスマホ実機での最終確認は未実施
