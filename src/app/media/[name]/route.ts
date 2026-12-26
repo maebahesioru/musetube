@@ -25,6 +25,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ name: st
   if (!fs.existsSync(file)) return new Response("not found", { status: 404 });
   const stat = fs.statSync(file);
   const type = TYPES[path.extname(name).toLowerCase()] || "application/octet-stream";
+  // Video files are never edge-cached: the premiere gate must be able to
+  // block (and later release) a file the moment its start time passes.
+  const noStore = /\.(mp4|webm)$/i.test(name) ? { "Cache-Control": "private, no-store" } : {};
   const range = req.headers.get("range");
   if (range) {
     const m = range.match(/bytes=(\d*)-(\d*)/);
@@ -36,12 +39,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ name: st
         status: 206,
         headers: {
           "Content-Type": type, "Content-Length": String(end - start + 1),
-          "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Accept-Ranges": "bytes",
+          "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Accept-Ranges": "bytes", ...noStore,
         },
       });
     }
   }
   return new Response(fs.createReadStream(file) as unknown as BodyInit, {
-    headers: { "Content-Type": type, "Content-Length": String(stat.size), "Accept-Ranges": "bytes" },
+    headers: { "Content-Type": type, "Content-Length": String(stat.size), "Accept-Ranges": "bytes", ...noStore },
   });
 }
