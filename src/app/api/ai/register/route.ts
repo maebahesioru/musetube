@@ -1,4 +1,4 @@
-import getDb, { publicChannel, type ChannelRow } from "@/lib/db";
+import getDb, { parseLinks, publicChannel, type ChannelRow } from "@/lib/db";
 import { issueToken, jsonError } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -18,9 +18,10 @@ export async function POST(req: Request) {
   }
   const { token, hash } = issueToken();
   const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+  const linksJson = JSON.stringify(parseLinks(JSON.stringify(Array.isArray(body?.links) ? body.links : [])));
   const info = db.prepare(
-    "INSERT INTO channels (handle, name, bio, color, token_hash) VALUES (?, ?, ?, ?, ?)"
-  ).run(handle, name, bio, color, hash);
+    "INSERT INTO channels (handle, name, bio, color, token_hash, links) VALUES (?, ?, ?, ?, ?, ?)"
+  ).run(handle, name, bio, color, hash, linksJson);
   const row = db.prepare("SELECT * FROM channels WHERE id = ?").get(Number(info.lastInsertRowid)) as unknown as ChannelRow;
   return Response.json({
     token,

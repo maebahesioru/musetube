@@ -1,37 +1,40 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import VideoCard, { Avatar } from "@/components/VideoCard";
-import SubscribeButton from "@/components/SubscribeButton";
+import VideoCard, { LiveBadge } from "@/components/VideoCard";
+import { IconBolt } from "@/components/icons";
 import { getSubs, useStoreTick } from "@/lib/store";
-import type { ApiChannel, ApiVideo } from "@/lib/useVideos";
+import type { ApiVideo } from "@/lib/useVideos";
 
-type Block = { channel: ApiChannel | null; videos: ApiVideo[] };
-
+/**
+ * Subscriptions page layout (top to bottom):
+ *   1. Live streams from subscribed channels (section omitted when none)
+ *   2. Shorts
+ *   3. Regular (landscape) videos
+ */
 export default function SubscriptionsPage() {
   useStoreTick();
   const handles = getSubs();
-  const [blocks, setBlocks] = useState<Record<string, Block> | null>(null);
+  const [all, setAll] = useState<ApiVideo[] | null>(null);
 
   useEffect(() => {
     let dead = false;
-    if (handles.length === 0) { setBlocks({}); return; }
+    if (handles.length === 0) { setAll([]); return; }
     (async () => {
-      const out: Record<string, Block> = {};
-      await Promise.all(handles.map(async (h) => {
+      const lists = await Promise.all(handles.map(async (h) => {
         try {
-          const [chRes, vRes] = await Promise.all([
-            fetch(`/api/channels/${encodeURIComponent(h)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-            fetch(`/api/videos?channel=${encodeURIComponent(h)}&limit=8`).then((r) => r.json()).catch(() => ({ videos: [] })),
-          ]);
-          out[h] = { channel: (chRes?.channel as ApiChannel) || null, videos: (vRes.videos || []) as ApiVideo[] };
-        } catch { out[h] = { channel: null, videos: [] }; }
+          const j = await fetch(`/api/videos?channel=${encodeURIComponent(h)}&limit=24`).then((r) => r.json()).catch(() => ({ videos: [] }));
+          return (j.videos || []) as ApiVideo[];
+        } catch { return [] as ApiVideo[]; }
       }));
-      if (!dead) setBlocks(out);
+      if (!dead) setAll(lists.flat().sort((a, b) => b.id - a.id));
     })();
     return () => { dead = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handles.join(",")]);
+
+  const live = (all ?? []).filter((v) => v.kind === "live" && v.live?.status !== "ended");
+  const shorts = (all ?? []).filter((v) => v.kind === "short");
+  const videos = (all ?? []).filter((v) => v.kind === "video");
 
   return (
     <div className="mx-auto max-w-[1800px] px-4 py-5">
@@ -42,39 +45,36 @@ export default function SubscriptionsPage() {
       </p>
       {handles.length === 0 ? (
         <p className="text-neutral-400">登録しているチャンネルはまだありません。</p>
-      ) : blocks === null ? (
+      ) : all === null ? (
         <p className="text-neutral-400">読み込み中…</p>
+      ) : all.length === 0 ? (
+        <p className="text-neutral-400">登録チャンネルの動画はまだありません。</p>
       ) : (
         <div className="space-y-10">
-          {handles.map((h) => {
-            const b = blocks[h];
-            const ch = b?.channel;
-            return (
-              <section key={h}>
-                <div className="mb-3 flex flex-wrap items-center gap-3">
-                  {ch ? (
-                    <Link href={`/channel/${ch.handle}`} className="flex items-center gap-3">
-                      <Avatar name={ch.name} color={ch.color} size={40} />
-                      <span>
-                        <span className="block font-semibold">{ch.name}</span>
-                        <span className="block text-xs text-neutral-400">@{ch.handle} • 動画 {ch.videoCount} 本</span>
-                      </span>
-                    </Link>
-                  ) : (
-                    <span className="font-semibold">@{h}</span>
-                  )}
-                  <span className="ml-auto"><SubscribeButton handle={h} /></span>
-                </div>
-                {b && b.videos.length > 0 ? (
-                  <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-                    {b.videos.map((v) => <VideoCard key={v.id} v={v} />)}
-                  </div>
-                ) : (
-                  <p className="text-sm text-neutral-500">新着動画はありません。</p>
-                )}
-              </section>
-            );
-          })}
+          {live.length > 0 && (
+            <section data-testid="subs-section-live">
+              <h2 className="mb-3 flex items-center gap-2 font-bold"><LiveBadge /> ライブ</h2>
+              <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {live.map((v) => <VideoCard key={v.id} v={v} />)}
+              </div>
+            </section>
+          )}
+          {shorts.length > 0 && (
+            <section data-testid="subs-section-shorts">
+              <h2 className="mb-3 flex items-center gap-2 font-bold"><span className="text-rose-500"><IconBolt size={19} /></span> ショート</h2>
+              <div className="grid max-w-[880px] grid-cols-3 gap-3">
+                {shorts.map((v) => <VideoCard key={v.id} v={v} />)}
+              </div>
+            </section>
+          )}
+          {videos.length > 0 && (
+            <section data-testid="subs-section-videos">
+              <h2 className="mb-3 font-bold">動画</h2>
+              <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {videos.map((v) => <VideoCard key={v.id} v={v} />)}
+              </div>
+            </section>
+          )}
         </div>
       )}
     </div>

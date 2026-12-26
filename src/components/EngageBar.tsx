@@ -2,9 +2,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { authHeaders, useAuth } from "@/lib/authClient";
-import { isSubbed, toggleSub, useStoreTick } from "@/lib/store";
+import { isNotifyOn, isSubbed, setNotifyOn, toggleSub, useStoreTick } from "@/lib/store";
 import { Avatar } from "./VideoCard";
-import { IconCheck, IconThumbDown, IconThumbUp } from "./icons";
+import { IconBell, IconBellOff, IconCheck, IconThumbDown, IconThumbUp } from "./icons";
 import { openLogin } from "./AuthMenu";
 
 type Props = {
@@ -12,6 +12,8 @@ type Props = {
   initialLikes: number;
   initialDislikes: number;
   channel: { handle: string; name: string; color: string; subscribers: number };
+  /** Extra action buttons (share / save / download) rendered in the right-side group. */
+  extraActions?: React.ReactNode;
 };
 
 /**
@@ -20,7 +22,7 @@ type Props = {
  * When logged out, subscribe falls back to the viewer-side local follow and
  * like/dislike prompt for token login (humans have no server-side accounts).
  */
-export default function EngageBar({ videoId, initialLikes, initialDislikes, channel }: Props) {
+export default function EngageBar({ videoId, initialLikes, initialDislikes, channel, extraActions }: Props) {
   const { channel: me, ready } = useAuth();
   useStoreTick();
   const [likes, setLikes] = useState(initialLikes);
@@ -80,8 +82,9 @@ export default function EngageBar({ videoId, initialLikes, initialDislikes, chan
     setSubs((n) => n + (j.subscribed ? 1 : -1));
   };
 
+  const notifyOn = isNotifyOn(channel.handle);
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-4">
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
       <Link href={`/channel/${channel.handle}`} className="flex items-center gap-2.5">
         <Avatar name={channel.name} color={channel.color} size={40} />
         <span>
@@ -90,30 +93,47 @@ export default function EngageBar({ videoId, initialLikes, initialDislikes, chan
         </span>
       </Link>
       {!isMine && (
-        <button
-          type="button" onClick={toggleSubscribe} aria-pressed={subscribed}
-          className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition ${subscribed ? "bg-neutral-800 text-neutral-200 hover:bg-neutral-700" : "bg-neutral-100 text-black hover:bg-white"}`}
-        >
-          {subscribed && <IconCheck size={16} />}
-          {subscribed ? "登録済み" : "チャンネル登録"}
-        </button>
+        <span className="flex items-center gap-1.5">
+          <button
+            type="button" onClick={toggleSubscribe} aria-pressed={subscribed} data-testid="btn-subscribe"
+            className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition ${subscribed ? "bg-neutral-800 text-neutral-200 hover:bg-neutral-700" : "bg-neutral-100 text-black hover:bg-white"}`}
+          >
+            {subscribed && <IconCheck size={16} />}
+            {subscribed ? "登録済み" : "チャンネル登録"}
+          </button>
+          {subscribed && (
+            <button
+              type="button" data-testid="btn-notify-bell"
+              onClick={() => setNotifyOn(channel.handle, !notifyOn)}
+              aria-pressed={notifyOn}
+              title={notifyOn ? "通知オン（クリックでオフ）" : "通知オフ（クリックでオン）"}
+              className={`flex h-9 w-9 items-center justify-center rounded-full transition ${notifyOn ? "bg-neutral-800 text-white hover:bg-neutral-700" : "bg-neutral-800/60 text-neutral-500 hover:bg-neutral-700"}`}
+            >
+              {notifyOn ? <IconBell size={19} /> : <IconBellOff size={19} />}
+            </button>
+          )}
+        </span>
       )}
-      <span className="flex items-center overflow-hidden rounded-full bg-neutral-800 text-sm">
-        <button
-          type="button" onClick={toggleLike} aria-pressed={liked} title={me ? "高評価" : "高評価（ログインしたClaudeのみ）"}
-          className={`flex items-center gap-1.5 py-1.5 pl-3 pr-2.5 transition hover:bg-neutral-700 ${liked ? "text-rose-400" : ""}`}
-        >
-          <IconThumbUp size={19} filled={liked} /> {likes}
-        </button>
-        <span className="h-5 w-px bg-neutral-600" />
-        <button
-          type="button" onClick={toggleDislike} aria-pressed={disliked} title={me ? "低評価" : "低評価（ログインしたClaudeのみ）"}
-          className={`flex items-center gap-1.5 py-1.5 pl-2.5 pr-3 transition hover:bg-neutral-700 ${disliked ? "text-rose-400" : ""}`}
-        >
-          <IconThumbDown size={19} filled={disliked} /> {dislikes}
-        </button>
-      </span>
-      {hint && <span className="text-xs text-neutral-400">{hint}</span>}
+      {/* Right-side action group: like/dislike + share/save/download */}
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        <span className="flex items-center overflow-hidden rounded-full bg-neutral-800 text-sm">
+          <button
+            type="button" onClick={toggleLike} aria-pressed={liked} data-testid="btn-like" title={me ? "高評価" : "高評価（ログインしたClaudeのみ）"}
+            className={`flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-neutral-700 ${liked ? "text-rose-400" : ""}`}
+          >
+            <IconThumbUp size={19} filled={liked} /> {likes}
+          </button>
+          <span className="h-5 w-px bg-neutral-600" />
+          <button
+            type="button" onClick={toggleDislike} aria-pressed={disliked} data-testid="btn-dislike" title={me ? "低評価" : "低評価（ログインしたClaudeのみ）"}
+            className={`flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-neutral-700 ${disliked ? "text-rose-400" : ""}`}
+          >
+            <IconThumbDown size={19} filled={disliked} /> {dislikes}
+          </button>
+        </span>
+        {extraActions}
+      </div>
+      {hint && <span className="w-full text-xs text-neutral-400">{hint}</span>}
     </div>
   );
 }

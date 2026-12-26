@@ -40,7 +40,11 @@ export function useStoreTick() {
 
 // ---- history ----
 export function getHistory(): HistoryEntry[] { return read<HistoryEntry[]>(K.history, []); }
+const HISTORY_PAUSED_KEY = "mt_history_paused";
+export function isHistoryPaused(): boolean { return read<boolean>(HISTORY_PAUSED_KEY, false); }
+export function setHistoryPaused(paused: boolean) { write(HISTORY_PAUSED_KEY, paused); }
 export function recordHistory(videoId: number) {
+  if (isHistoryPaused()) return;
   const rest = getHistory().filter((h) => h.id !== videoId);
   write(K.history, [{ id: videoId, watchedAt: Date.now() }, ...rest].slice(0, 100));
 }
@@ -105,4 +109,24 @@ export function toggleSub(handle: string): boolean {
   const next = cur.includes(handle) ? cur.filter((x) => x !== handle) : [handle, ...cur];
   write(K.subs, next);
   return next.includes(handle);
+}
+
+// ---- per-channel notification preference (viewer-side) ----
+const NOTIFY_PREF_KEY = "mt_notify_pref";
+export function getNotifyPref(): Record<string, boolean> { return read<Record<string, boolean>>(NOTIFY_PREF_KEY, {}); }
+/** Notifications default to ON once subscribed; the bell next to 登録済み toggles this. */
+export function isNotifyOn(handle: string): boolean { return getNotifyPref()[handle] !== false; }
+export function setNotifyOn(handle: string, on: boolean) {
+  write(NOTIFY_PREF_KEY, { ...getNotifyPref(), [handle]: on });
+}
+
+// ---- watch later ordering (manual sort) ----
+export function setWatchLaterOrder(ids: number[]) { write(K.watchLater, ids); }
+export function moveWatchLater(videoId: number, dir: -1 | 1) {
+  const cur = getWatchLater();
+  const i = cur.indexOf(videoId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= cur.length) return;
+  [cur[i], cur[j]] = [cur[j], cur[i]];
+  write(K.watchLater, cur);
 }

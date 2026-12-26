@@ -18,6 +18,7 @@ export default async function Shorts({ searchParams }: { searchParams: Promise<{
       shorts={shorts.map((s) => ({
         id: s.id, url: s.url, thumbnail: s.thumbnail, title: s.title,
         likes: s.likes, dislikes: s.dislikes, views: s.views,
+        audioSource: s.audioSource || null, commentCount: s.commentCount,
         channel: s.channel ? { handle: s.channel.handle, name: s.channel.name, color: s.channel.color } : null,
       }))}
     />

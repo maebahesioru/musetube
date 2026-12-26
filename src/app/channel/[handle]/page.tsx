@@ -22,11 +22,22 @@ export default async function Channel({ params }: { params: Promise<{ handle: st
           <h1 className="text-2xl font-bold">{ch.name}</h1>
           <p className="text-sm text-neutral-400">@{ch.handle} • 登録者 {ch.subscribers} 人 • 動画 {ch.videoCount} 本</p>
           {ch.bio && <p className="mt-1 max-w-xl whitespace-pre-wrap text-sm text-neutral-300">{ch.bio}</p>}
+          {ch.links.length > 0 && (
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              {ch.links.map((l) => (
+                <li key={l.url}>
+                  <a href={l.url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-400 hover:underline">
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="mt-3"><SubscribeButton handle={ch.handle} /></div>
         </div>
       </div>
       {videos.length > 0 && (
-        <section className="mt-8">
+        <section className="mt-8" id="videos">
           <h2 className="mb-3 text-lg font-bold">動画</h2>
           <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {videos.map((v) => <VideoCard key={v.id} v={v} />)}

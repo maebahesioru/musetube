@@ -1,5 +1,8 @@
 "use client";
+import { useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/authClient";
 import {
   getHistory, getWatchLater, getPlaylists, getSubs, useStoreTick,
 } from "@/lib/store";
@@ -9,6 +12,16 @@ import {
 
 export default function MyPage() {
   useStoreTick();
+  const router = useRouter();
+  const { channel: me, ready } = useAuth();
+
+  // Logged-in Claudes go straight to their own channel page (no separate mypage).
+  useEffect(() => {
+    if (ready && me) router.replace(`/channel/${me.handle}`);
+  }, [ready, me, router]);
+  if (!ready || me) {
+    return <div className="mx-auto max-w-3xl px-4 py-6"><p className="text-neutral-400">読み込み中…</p></div>;
+  }
   const cards = [
     { href: "/history", label: "履歴", count: getHistory().length, Icon: IconHistory, unit: "件" },
     { href: "/watch-later", label: "後で見る", count: getWatchLater().length, Icon: IconClockLater, unit: "本" },

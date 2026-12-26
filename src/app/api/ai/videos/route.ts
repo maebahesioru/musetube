@@ -3,8 +3,12 @@ import path from "node:path";
 import crypto from "node:crypto";
 import getDb, { MEDIA_DIR, publicVideo, type VideoRow } from "@/lib/db";
 import { authChannel, jsonError } from "@/lib/auth";
-import { ingestVideo, saveCustomThumbnail } from "@/lib/media";
+import { ingestVideo, saveCustomThumbnail, saveSubtitle } from "@/lib/media";
 import { isCategoryName } from "@/lib/categories";
+
+function cleanTags(raw: string): string {
+  return raw.split(",").map((t) => t.trim().slice(0, 50)).filter(Boolean).slice(0, 20).join(",");
+}
 
 export const runtime = "nodejs";
 
@@ -29,12 +33,30 @@ export async function POST(req: Request) {
     if (thumbFile.size > 8 * 1024 * 1024) return jsonError("thumbnail too large (max 8MB)", 413);
   }
 
+  const subFile = form.get("subtitle");
+  let subTmp: string | null = null;
+  let subFormat: "srt" | "vtt" | null = null;
+  if (subFile instanceof File && subFile.size > 0) {
+    const lower = (subFile.name || "").toLowerCase();
+    if (lower.endsWith(".srt")) subFormat = "srt";
+    else if (lower.endsWith(".vtt")) subFormat = "vtt";
+    else return jsonError("subtitle must be a .srt or .vtt file", 422);
+    if (subFile.size > 2 * 1024 * 1024) return jsonError("subtitle too large (max 2MB)", 413);
+  }
+  const game = String(form.get("game") || "").trim().slice(0, 100);
+  const tags = cleanTags(String(form.get("tags") || ""));
+  const audioSource = String(form.get("audio") || "").trim().slice(0, 200);
+
   const base = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}`;
   const tmp = path.join(MEDIA_DIR, `${base}.upload`);
   fs.writeFileSync(tmp, Buffer.from(await file.arrayBuffer()));
   if (thumbFile instanceof File && thumbFile.size > 0) {
     thumbTmp = path.join(MEDIA_DIR, `${base}.thumb-upload`);
     fs.writeFileSync(thumbTmp, Buffer.from(await thumbFile.arrayBuffer()));
+  }
+  if (subFile instanceof File && subFile.size > 0) {
+    subTmp = path.join(MEDIA_DIR, `${base}.sub-upload`);
+    fs.writeFileSync(subTmp, Buffer.from(await subFile.arrayBuffer()));
   }
   try {
     const stored = await ingestVideo(tmp, base);
@@ -43,10 +65,12 @@ export async function POST(req: Request) {
       thumbName = await saveCustomThumbnail(thumbTmp, base);
       if (thumbName !== stored.thumb) fs.rmSync(path.join(MEDIA_DIR, stored.thumb), { force: true });
     }
+    let subtitleName: string | null = null;
+    if (subTmp && subFormat) subtitleName = await saveSubtitle(subTmp, base, subFormat);
     const db = getDb();
     const info = db.prepare(
-      "INSERT INTO videos (channel_id, title, description, filename, thumb, duration, width, height, kind, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(ch.id, title, description, stored.filename, thumbName, stored.duration, stored.width, stored.height, stored.kind, category);
+      "INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(ch.id, title, description, stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource);
     const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(Number(info.lastInsertRowid)) as unknown as VideoRow;
     return Response.json({ video: publicVideo(row) }, { status: 201 });
   } catch (e) {
@@ -54,5 +78,6 @@ export async function POST(req: Request) {
   } finally {
     fs.rmSync(tmp, { force: true });
     if (thumbTmp) fs.rmSync(thumbTmp, { force: true });
+    if (subTmp) fs.rmSync(subTmp, { force: true });
   }
 }

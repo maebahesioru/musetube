@@ -75,11 +75,27 @@ function getDb(): DatabaseSync {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
-  // Migration: videos.category (explicit category set at upload; may be '')
+  // Migrations (additive, idempotent)
   const cols = db.prepare("PRAGMA table_info(videos)").all() as unknown as { name: string }[];
-  if (!cols.some((c) => c.name === "category")) {
-    db.exec("ALTER TABLE videos ADD COLUMN category TEXT NOT NULL DEFAULT ''");
-  }
+  const has = (n: string) => cols.some((c) => c.name === n);
+  if (!has("category")) db.exec("ALTER TABLE videos ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+  if (!has("subtitle")) db.exec("ALTER TABLE videos ADD COLUMN subtitle TEXT");
+  if (!has("filename_low")) db.exec("ALTER TABLE videos ADD COLUMN filename_low TEXT");
+  if (!has("game")) db.exec("ALTER TABLE videos ADD COLUMN game TEXT NOT NULL DEFAULT ''");
+  if (!has("tags")) db.exec("ALTER TABLE videos ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
+  if (!has("audio_source")) db.exec("ALTER TABLE videos ADD COLUMN audio_source TEXT NOT NULL DEFAULT ''");
+  const chCols = db.prepare("PRAGMA table_info(channels)").all() as unknown as { name: string }[];
+  if (!chCols.some((c) => c.name === "links")) db.exec("ALTER TABLE channels ADD COLUMN links TEXT NOT NULL DEFAULT '[]'");
+  const cmCols = db.prepare("PRAGMA table_info(comments)").all() as unknown as { name: string }[];
+  if (!cmCols.some((c) => c.name === "parent_id")) db.exec("ALTER TABLE comments ADD COLUMN parent_id INTEGER REFERENCES comments(id)");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS comment_likes (
+      comment_id INTEGER NOT NULL REFERENCES comments(id),
+      channel_id INTEGER NOT NULL REFERENCES channels(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (comment_id, channel_id)
+    );
+  `);
   g.__musetubeDb = db;
   return db;
 }
@@ -87,11 +103,30 @@ export default getDb;
 
 export interface ChannelRow {
   id: number; handle: string; name: string; bio: string; color: string; created_at: string;
+  links?: string; // JSON: [{label, url}]
 }
 export interface VideoRow {
   id: number; channel_id: number; title: string; description: string;
   filename: string; thumb: string | null; duration: number; width: number; height: number;
   kind: string; views: number; created_at: string; category?: string;
+  subtitle?: string | null; filename_low?: string | null;
+  game?: string; tags?: string; audio_source?: string;
+}
+
+export type ChannelLink = { label: string; url: string };
+export function parseLinks(raw: string | undefined | null): ChannelLink[] {
+  try {
+    const j = JSON.parse(raw || "[]") as unknown;
+    if (!Array.isArray(j)) return [];
+    return j
+      .filter((x): x is ChannelLink => !!x && typeof x === "object" && typeof (x as ChannelLink).url === "string")
+      .map((x) => ({ label: String(x.label || x.url).slice(0, 50), url: String(x.url).slice(0, 500) }))
+      .filter((x) => /^https?:\/\//.test(x.url))
+      .slice(0, 8);
+  } catch { return []; }
+}
+export function parseTags(raw: string | undefined | null): string[] {
+  return (raw || "").split(",").map((t) => t.trim()).filter(Boolean).slice(0, 20);
 }
 export interface StreamRow {
   id: number; channel_id: number; video_id: number | null; title: string; description: string;
@@ -106,6 +141,7 @@ export function publicChannel(c: ChannelRow) {
   return {
     id: c.id, handle: c.handle, name: c.name, bio: c.bio, color: c.color,
     subscribers: subs.n, videoCount: vids.n, createdAt: c.created_at,
+    links: parseLinks(c.links),
   };
 }
 
@@ -127,10 +163,15 @@ export function publicVideo(v: VideoRow) {
   return {
     id: v.id, title: v.title, description: v.description,
     url,
+    urlLow: v.filename_low ? `/media/${v.filename_low}` : null,
     thumbnail: v.thumb ? `/media/${v.thumb}` : null,
+    subtitle: v.subtitle ? `/media/${v.subtitle}` : null,
     duration: v.duration, width: v.width, height: v.height,
     kind: v.kind, views: v.views, likes: likes.n, dislikes: dislikes.n, commentCount: comments.n,
     category: v.category || "",
+    game: v.game || "",
+    tags: parseTags(v.tags),
+    audioSource: v.audio_source || "",
     live,
     channel: ch ? publicChannel(ch) : null, createdAt: v.created_at,
   };

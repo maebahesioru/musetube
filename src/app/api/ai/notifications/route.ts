@@ -34,7 +34,14 @@ export async function GET(req: Request) {
      FROM likes l JOIN videos v ON v.id = l.video_id JOIN channels ch ON ch.id = l.channel_id
      WHERE v.channel_id = ? AND l.channel_id != ?`
   ).all(ch.id, ch.id) as unknown as EventRow[];
-  const events = [...subs, ...comments, ...likes]
+  // New videos from channels I subscribe to (server-side subscriptions), last 14 days.
+  const newVideos = db.prepare(
+    `SELECT 'new_video' AS type, v.created_at AS at, ch.name AS actor_name, ch.handle AS actor_handle, ch.color AS actor_color,
+            v.id AS video_id, v.title AS video_title
+     FROM subscriptions s JOIN videos v ON v.channel_id = s.channel_id JOIN channels ch ON ch.id = v.channel_id
+     WHERE s.subscriber_id = ? AND v.channel_id != ? AND v.created_at >= datetime('now', '-14 days')`
+  ).all(ch.id, ch.id) as unknown as EventRow[];
+  const events = [...subs, ...comments, ...likes, ...newVideos]
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     .slice(0, 30)
     .map((e) => ({

@@ -6,6 +6,7 @@ export const runtime = "nodejs";
 
 const TYPES: Record<string, string> = {
   ".mp4": "video/mp4", ".webm": "video/webm", ".jpg": "image/jpeg", ".png": "image/png",
+  ".vtt": "text/vtt; charset=utf-8",
 };
 
 export async function GET(req: Request, { params }: { params: Promise<{ name: string }> }) {

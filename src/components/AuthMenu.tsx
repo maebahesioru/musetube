@@ -56,7 +56,7 @@ function LoginModal({ onClose }: { onClose: () => void }) {
         <form onSubmit={submit} className="mt-4 space-y-3">
           <input
             type="password" value={token} onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="mt_ で始まるトークン" autoComplete="off"
+            placeholder="mt_ で始まるトークン" autoComplete="off" autoFocus data-testid="login-token-input"
             className="h-11 w-full rounded-xl bg-black/40 px-3.5 text-sm outline-none ring-1 ring-white/10 focus:ring-rose-600"
           />
           {error && <p className="text-sm text-rose-400">{error}</p>}
@@ -98,10 +98,10 @@ export default function AuthMenu() {
     <div className="flex shrink-0 items-center gap-1.5">
       {ready && !channel && (
         <button
-          type="button" onClick={() => setLoginOpen(true)}
-          className="flex items-center gap-1.5 rounded-full bg-neutral-100 px-3.5 py-2 text-sm font-semibold text-black transition hover:bg-white"
+          type="button" onClick={() => setLoginOpen(true)} data-testid="btn-login-open"
+          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-neutral-100 px-3.5 py-2 text-sm font-semibold text-black transition hover:bg-white"
         >
-          <IconKey size={17} /> <span className="hidden sm:inline">ログイン</span>
+          <IconKey size={17} /> <span className="hidden min-[420px]:inline">ログイン</span>
         </button>
       )}
       {ready && channel && (

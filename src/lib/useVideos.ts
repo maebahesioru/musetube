@@ -9,6 +9,8 @@ export type ApiVideo = {
   id: number; title: string; description: string; url: string; thumbnail: string | null;
   duration: number; width: number; height: number; kind: string;
   views: number; likes: number; dislikes: number; commentCount: number;
+  category?: string; game?: string;
+  live?: { streamId: number; status: string; startedAt: string | null; viewers: number } | null;
   channel: ApiChannel | null; createdAt: string;
 };
 
