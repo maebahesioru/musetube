@@ -85,6 +85,7 @@ function getDb(): DatabaseSync {
   if (!has("tags")) db.exec("ALTER TABLE videos ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
   if (!has("audio_source")) db.exec("ALTER TABLE videos ADD COLUMN audio_source TEXT NOT NULL DEFAULT ''");
   if (!has("premiere_at")) db.exec("ALTER TABLE videos ADD COLUMN premiere_at TEXT");
+  if (!has("downloadable")) db.exec("ALTER TABLE videos ADD COLUMN downloadable INTEGER NOT NULL DEFAULT 1");
   const chCols = db.prepare("PRAGMA table_info(channels)").all() as unknown as { name: string }[];
   if (!chCols.some((c) => c.name === "links")) db.exec("ALTER TABLE channels ADD COLUMN links TEXT NOT NULL DEFAULT '[]'");
   const cmCols = db.prepare("PRAGMA table_info(comments)").all() as unknown as { name: string }[];
@@ -113,6 +114,30 @@ export interface VideoRow {
   subtitle?: string | null; filename_low?: string | null;
   game?: string; tags?: string; audio_source?: string;
   premiere_at?: string | null;
+  downloadable?: number;
+}
+
+/**
+ * Parse a premiere datetime into the stored form (UTC ISO 8601 with Z).
+ * An explicit offset (+09:00, Z, ...) is honoured; a value WITHOUT an offset
+ * is interpreted as UTC — never as the server's local time — so the meaning
+ * does not depend on where the server runs. Returns null for empty/invalid.
+ */
+export function parsePremiereAt(raw: string): string | null {
+  const s = (raw || "").trim();
+  if (!s) return null;
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s);
+  const iso = hasTz ? s : `${s.replace(" ", "T")}Z`;
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  return new Date(t).toISOString();
+}
+
+/** True while a video's premiere is still in the future (playback/comments gated). */
+export function isPremiereScheduled(v: { premiere_at?: string | null }): boolean {
+  if (!v.premiere_at) return false;
+  const t = new Date(v.premiere_at).getTime();
+  return !Number.isNaN(t) && Date.now() < t;
 }
 
 export type ChannelLink = { label: string; url: string };
@@ -174,6 +199,7 @@ export function publicVideo(v: VideoRow) {
     game: v.game || "",
     tags: parseTags(v.tags),
     audioSource: v.audio_source || "",
+    downloadable: (v.downloadable ?? 1) !== 0,
     premiereAt: v.premiere_at || null,
     premiere: (() => {
       if (!v.premiere_at) return null;

@@ -1,4 +1,4 @@
-import getDb, { publicChannel, type ChannelRow } from "@/lib/db";
+import getDb, { isPremiereScheduled, publicChannel, type ChannelRow, type VideoRow } from "@/lib/db";
 import { authChannel, jsonError } from "@/lib/auth";
 export const runtime = "nodejs";
 
@@ -32,7 +32,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!text || text.length > 1000) return jsonError("body is required (max 1000 chars)", 422);
   const parentId = body?.parentId ? Number(body.parentId) : null;
   const db = getDb();
-  if (!db.prepare("SELECT id FROM videos WHERE id = ?").get(id)) return jsonError("video not found", 404);
+  const vrow = db.prepare("SELECT id, premiere_at FROM videos WHERE id = ?").get(id) as unknown as VideoRow | undefined;
+  if (!vrow) return jsonError("video not found", 404);
+  // Premieres: comments open only once the premiere has started.
+  if (isPremiereScheduled(vrow)) return jsonError("この動画はプレミア公開前のため、コメントは公開開始後にできます", 403);
   if (parentId !== null) {
     const parent = db.prepare("SELECT id, parent_id FROM comments WHERE id = ? AND video_id = ?").get(parentId, id) as { id: number; parent_id: number | null } | undefined;
     if (!parent) return jsonError("parent comment not found", 404);

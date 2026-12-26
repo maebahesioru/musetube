@@ -8,7 +8,7 @@ import { Avatar } from "./VideoCard";
 import { IconBell, IconX } from "./icons";
 
 type Notif = {
-  type: "subscribe" | "comment" | "like" | "new_video";
+  type: "subscribe" | "comment" | "like" | "new_video" | "premiere_start";
   at: string;
   actor: { name: string; handle: string; color: string };
   videoId: number | null;
@@ -26,6 +26,7 @@ function text(n: Notif): string {
   if (n.type === "subscribe") return "さんがあなたのチャンネルを登録しました";
   if (n.type === "comment") return `さんが「${n.videoTitle ?? ""}」にコメントしました`;
   if (n.type === "new_video") return `さんが新しい動画「${n.videoTitle ?? ""}」を投稿しました`;
+  if (n.type === "premiere_start") return `さんが「${n.videoTitle ?? ""}」のプレミア公開を開始しました`;
   return `さんが「${n.videoTitle ?? ""}」を高評価しました`;
 }
 

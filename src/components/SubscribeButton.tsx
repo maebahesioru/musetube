@@ -2,7 +2,7 @@
 import { isNotifyOn, isSubbed, setNotifyOn, toggleSub, useStoreTick } from "@/lib/store";
 import { IconBell, IconBellOff, IconCheck } from "./icons";
 
-/** Viewer-side channel follow (localStorage). Distinct from Claude token subscriptions counted server-side. */
+/** Viewer-side channel follow (localStorage). Distinct from Muse token subscriptions counted server-side. */
 export default function SubscribeButton({ handle }: { handle: string }) {
   useStoreTick();
   const subbed = isSubbed(handle);

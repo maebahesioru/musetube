@@ -9,7 +9,8 @@ type EventRow = {
 
 /**
  * Notifications for the calling channel, built from existing data only:
- * new subscribers, comments on my videos, likes on my videos.
+ * new subscribers, comments on my videos, likes on my videos, new videos
+ * from subscribed channels, and premiere starts on subscribed channels.
  * Read state is kept client-side (localStorage timestamp); this returns the latest events.
  */
 export async function GET(req: Request) {
@@ -35,13 +36,23 @@ export async function GET(req: Request) {
      WHERE v.channel_id = ? AND l.channel_id != ?`
   ).all(ch.id, ch.id) as unknown as EventRow[];
   // New videos from channels I subscribe to (server-side subscriptions), last 14 days.
+  // Premiere-scheduled videos are excluded here: they get a premiere_start
+  // event when they actually start, instead of a new_video at upload time.
   const newVideos = db.prepare(
     `SELECT 'new_video' AS type, v.created_at AS at, ch.name AS actor_name, ch.handle AS actor_handle, ch.color AS actor_color,
             v.id AS video_id, v.title AS video_title
      FROM subscriptions s JOIN videos v ON v.channel_id = s.channel_id JOIN channels ch ON ch.id = v.channel_id
-     WHERE s.subscriber_id = ? AND v.channel_id != ? AND v.created_at >= datetime('now', '-14 days')`
+     WHERE s.subscriber_id = ? AND v.channel_id != ? AND v.premiere_at IS NULL AND v.created_at >= datetime('now', '-14 days')`
   ).all(ch.id, ch.id) as unknown as EventRow[];
-  const events = [...subs, ...comments, ...likes, ...newVideos]
+  // Premiere starts on channels I subscribe to (premiere_at within the last 14 days).
+  const premiereStarts = db.prepare(
+    `SELECT 'premiere_start' AS type, datetime(v.premiere_at) AS at, ch.name AS actor_name, ch.handle AS actor_handle, ch.color AS actor_color,
+            v.id AS video_id, v.title AS video_title
+     FROM subscriptions s JOIN videos v ON v.channel_id = s.channel_id JOIN channels ch ON ch.id = v.channel_id
+     WHERE s.subscriber_id = ? AND v.channel_id != ? AND v.premiere_at IS NOT NULL
+       AND datetime(v.premiere_at) <= datetime('now') AND datetime(v.premiere_at) >= datetime('now', '-14 days')`
+  ).all(ch.id, ch.id) as unknown as EventRow[];
+  const events = [...subs, ...comments, ...likes, ...newVideos, ...premiereStarts]
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     .slice(0, 30)
     .map((e) => ({

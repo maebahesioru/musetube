@@ -2,11 +2,18 @@ import Link from "next/link";
 import { IconFilm } from "./icons";
 import WatchLaterButton from "./WatchLaterButton";
 import { isNewVideo, timeAgo } from "@/lib/time";
+import { isTestVideo } from "@/lib/testVideo";
 import { PremiereBadge } from "./PremiereCountdown";
 
 export function NewBadge() {
   return (
     <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-bold text-neutral-900 shadow">新着</span>
+  );
+}
+
+export function TestBadge() {
+  return (
+    <span className="rounded bg-amber-600 px-1.5 py-0.5 text-[11px] font-bold text-white shadow">検証用</span>
   );
 }
 
@@ -43,6 +50,10 @@ export function Avatar({ name, color, size = 36 }: { name: string; color: string
 
 export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; layout?: "grid" | "row" }) {
   const href = v.kind === "short" ? `/shorts?id=${v.id}` : `/watch/${v.id}`;
+  const test = isTestVideo(v);
+  const premiereLabel = v.premiere?.state === "scheduled"
+    ? `プレミア公開予定 • ${new Date(v.premiere.at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} JST`
+    : null;
   if (layout === "row") {
     // Compact horizontal card for the watch-page "Up next" column (YouTube right-rail size).
     return (
@@ -58,9 +69,12 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
             ? <span className="absolute bottom-1 right-1"><LiveBadge /></span>
             : <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[11px]">{fmtDuration(v.duration)}</span>}
           {v.kind === "short" && <span className="absolute left-1 top-1 rounded bg-rose-600 px-1 py-0.5 text-[10px] font-bold">Shorts</span>}
-          {v.premiere && v.premiere.state !== "done" && (
-            <span className="absolute bottom-1 left-1"><PremiereBadge state={v.premiere.state} /></span>
-          )}
+          {(v.premiere && v.premiere.state !== "done") || test ? (
+            <span className="absolute bottom-1 left-1 flex flex-col items-start gap-1">
+              {v.premiere && v.premiere.state !== "done" && <PremiereBadge state={v.premiere.state} />}
+              {test && <TestBadge />}
+            </span>
+          ) : null}
           {v.kind !== "live" && isNewVideo(v.createdAt) && (
             <span className={`absolute left-1 ${v.kind === "short" ? "top-7" : "top-1"}`}><NewBadge /></span>
           )}
@@ -70,8 +84,8 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           {v.channel && <p className="mt-1 truncate text-xs text-neutral-400">{v.channel.name}</p>}
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
-            : v.premiere?.state === "scheduled"
-              ? <p className="text-xs font-medium text-violet-300">プレミア公開予定 • {new Date(v.premiere.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
+            : premiereLabel
+              ? <p className="text-xs font-medium text-violet-300">{premiereLabel}</p>
               : <p className="text-xs text-neutral-400">{v.views} 回視聴 • {timeAgo(v.createdAt)}</p>}
         </div>
       </Link>
@@ -91,9 +105,12 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           ? <span className="absolute bottom-1.5 right-1.5"><LiveBadge /></span>
           : <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1 py-0.5 text-xs">{fmtDuration(v.duration)}</span>}
         {v.kind === "short" && <span className="absolute left-1.5 top-1.5 rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold">Shorts</span>}
-        {v.premiere && v.premiere.state !== "done" && (
-          <span className="absolute bottom-1.5 left-1.5"><PremiereBadge state={v.premiere.state} /></span>
-        )}
+        {(v.premiere && v.premiere.state !== "done") || test ? (
+          <span className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
+            {v.premiere && v.premiere.state !== "done" && <PremiereBadge state={v.premiere.state} />}
+            {test && <TestBadge />}
+          </span>
+        ) : null}
         {v.kind !== "live" && isNewVideo(v.createdAt) && (
           <span className={`absolute left-1.5 ${v.kind === "short" ? "top-9" : "top-1.5"}`}><NewBadge /></span>
         )}
@@ -105,8 +122,8 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           {v.channel && <p className="mt-0.5 truncate text-xs text-neutral-400">{v.channel.name}</p>}
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
-            : v.premiere?.state === "scheduled"
-              ? <p className="text-xs font-medium text-violet-300">プレミア公開予定 • {new Date(v.premiere.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
+            : premiereLabel
+              ? <p className="text-xs font-medium text-violet-300">{premiereLabel}</p>
               : <p className="text-xs text-neutral-400">{v.views} 回視聴 • {timeAgo(v.createdAt)}</p>}
         </div>
       </div>

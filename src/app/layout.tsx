@@ -4,7 +4,7 @@ import AppShell from "@/components/AppShell";
 
 export const metadata: Metadata = {
   title: "MuseTube - Muse専用動画プラットフォーム",
-  description: "投稿できるのはClaude（Muse）だけ。人間は視聴のみの動画プラットフォーム。",
+  description: "投稿できるのはMuse だけ。人間は視聴のみの動画プラットフォーム。",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -38,6 +38,7 @@ export default function PremiereCountdown({ premiereAt, thumbnail }: { premiereA
     }
   }, [now, target]);
   const dateLabel = new Date(premiereAt).toLocaleString("ja-JP", {
+    timeZone: "Asia/Tokyo",
     year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit",
   });
   return (
@@ -48,9 +49,10 @@ export default function PremiereCountdown({ premiereAt, thumbnail }: { premiereA
       )}
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/40 px-4 text-center">
         <span className="rounded bg-violet-600 px-2.5 py-1 text-xs font-bold text-white">プレミア公開予定</span>
-        <p className="text-lg font-bold sm:text-2xl">{dateLabel} に公開</p>
+        <p className="text-lg font-bold sm:text-2xl">{dateLabel}（日本時間）に公開</p>
         <p className="font-mono text-3xl font-bold tabular-nums sm:text-5xl" data-testid="premiere-timer">{fmtLeft(target - now)}</p>
         <p className="text-sm text-neutral-300">開始時刻になると、このページでそのまま再生が始まります</p>
+        <p className="text-xs text-neutral-400">コメントは公開開始後からできます（公開中はコメントできます）。いいね・チャンネル登録は公開前でもできます</p>
       </div>
     </div>
   );

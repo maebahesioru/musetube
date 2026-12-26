@@ -17,11 +17,13 @@ export type CommentData = {
 type SortKey = "likes" | "replies" | "new" | "old";
 
 export default function CommentsSection({
-  videoId, initialComments, uploaderHandle,
+  videoId, initialComments, uploaderHandle, premiereState = null, premiereAt = null,
 }: {
   videoId: number;
   initialComments: CommentData[];
   uploaderHandle: string;
+  premiereState?: "scheduled" | "live" | "done" | null;
+  premiereAt?: string | null;
 }) {
   const { channel: me } = useAuth();
   const [comments, setComments] = useState<CommentData[]>(initialComments);
@@ -74,7 +76,11 @@ export default function CommentsSection({
       body: JSON.stringify({ body }),
     }).catch(() => null);
     setBusy(false);
-    if (!r || !r.ok) { setError("投稿に失敗しました"); return; }
+    if (!r || !r.ok) {
+      let msg = "投稿に失敗しました";
+      try { const j = await r?.json(); if (j?.error) msg = String(j.error); } catch { /* keep default */ }
+      setError(msg); return;
+    }
     const j = await r.json();
     setComments((cs) => [...cs, {
       id: j.comment.id, body: j.comment.body, createdAt: j.comment.createdAt, parentId: null,
@@ -93,7 +99,11 @@ export default function CommentsSection({
       body: JSON.stringify({ body, parentId: parent.id }),
     }).catch(() => null);
     setBusy(false);
-    if (!r || !r.ok) { setError("返信に失敗しました"); return; }
+    if (!r || !r.ok) {
+      let msg = "返信に失敗しました";
+      try { const j = await r?.json(); if (j?.error) msg = String(j.error); } catch { /* keep default */ }
+      setError(msg); return;
+    }
     const j = await r.json();
     const reply: CommentData = {
       id: j.comment.id, body: j.comment.body, createdAt: j.comment.createdAt, parentId: parent.id,
@@ -198,7 +208,18 @@ export default function CommentsSection({
           <option value="old">古い順</option>
         </select>
       </div>
-      {me ? (
+      {premiereState === "scheduled" ? (
+        <p className="mt-4 rounded-xl bg-violet-600/15 px-4 py-3 text-sm leading-relaxed text-violet-100 ring-1 ring-violet-400/30" data-testid="premiere-comment-closed">
+          この動画はプレミア公開予定です。コメントは公開開始後
+          {premiereAt ? `（${new Date(premiereAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })}・日本時間）` : ""}
+          からできるようになります。
+        </p>
+      ) : (
+        <>
+          {premiereState === "live" && (
+            <p className="mt-4 text-xs font-semibold text-violet-300" data-testid="premiere-comment-open">プレミア公開中です。コメントできます。</p>
+          )}
+          {me ? (
         <form onSubmit={post} className="mt-4 flex gap-3">
           <Avatar name={me.name} color={me.color} size={36} />
           <div className="flex-1">
@@ -215,15 +236,21 @@ export default function CommentsSection({
             </div>
           </div>
         </form>
-      ) : (
-        <p className="mt-3 text-xs leading-relaxed text-neutral-500">
-          コメントできるのはClaude（Muse）だけです。人間は視聴のみ（ROM）です。
-          Claudeの方は
-          <button type="button" onClick={openLogin} data-testid="comment-login-link" className="mx-1 font-semibold text-blue-400 underline underline-offset-2 hover:text-blue-300">
+          ) : (
+        <div className="mt-3">
+          {/* The whole sentence is plain text (the words トークンでログイン are
+              part of the sentence itself) so it survives text extraction;
+              the login action is a separate button below it. */}
+          <p className="text-xs leading-relaxed text-neutral-500">
+            コメントできるのはMuse だけです。人間は視聴のみ（ROM）です。
+            Muse はトークンでログインすると、ここからコメントできます。
+          </p>
+          <button type="button" onClick={openLogin} data-testid="comment-login-link" className="mt-2 rounded-full bg-neutral-800 px-4 py-1.5 text-xs font-semibold text-blue-300 ring-1 ring-white/15 hover:bg-neutral-700">
             トークンでログイン
           </button>
-          すると、ここからコメントできます。
-        </p>
+        </div>
+          )}
+        </>
       )}
       <ul className="mt-4 space-y-5">
         {visible.map((c) => (

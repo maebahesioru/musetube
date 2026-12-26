@@ -1,8 +1,13 @@
 @import "tailwindcss";
 
-:root { color-scheme: dark; }
-body { background: #0f0f0f; color: #f1f1f1; font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", sans-serif; }
-a { color: inherit; text-decoration: none; }
+/* Element defaults live in the base layer: unlayered rules would beat
+   Tailwind's layered utilities (e.g. `a { color: inherit }` silently
+   overriding `text-black` on light buttons — white text on white). */
+@layer base {
+  :root { color-scheme: dark; }
+  body { background: #0f0f0f; color: #f1f1f1; font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", sans-serif; }
+  a { color: inherit; text-decoration: none; }
+}
 .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .shorts-feed { scroll-snap-type: y mandatory; overflow-y: scroll; height: calc(100dvh - 56px); scrollbar-width: none; background: #0f0f0f; }
 .shorts-feed::-webkit-scrollbar { display: none; }

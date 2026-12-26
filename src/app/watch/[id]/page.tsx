@@ -115,7 +115,7 @@ export default async function Watch({
               <>
                 <ShareButton videoId={v.id} title={v.title} />
                 <SaveButton videoId={v.id} />
-                {v.kind !== "live" && <DownloadButton url={v.url} urlLow={v.urlLow} title={v.title} />}
+                {v.kind !== "live" && v.downloadable && <DownloadButton url={v.url} urlLow={v.urlLow} title={v.title} />}
               </>
             }
           />
@@ -134,15 +134,29 @@ export default async function Watch({
             channel={{ handle: v.channel.handle, name: v.channel.name, links: v.channel.links }}
           />
         )}
-        <CommentsSection videoId={v.id} initialComments={comments} uploaderHandle={v.channel?.handle ?? ""} />
       </div>
-      <UpNext
-        all={all.slice(0, 16)}
-        related={related.slice(0, 16)}
-        fromChannel={fromChannel.slice(0, 16)}
-        channelName={v.channel?.name ?? "このチャンネル"}
-        shorts={upShorts}
-      />
+      {/* DOM order is main -> up-next -> comments, so on narrow screens the
+          filter chips (top of the right rail) appear right after the
+          description instead of below the whole comment list. On lg the
+          aside is pinned to column 2 spanning both rows. */}
+      <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <UpNext
+          all={all.slice(0, 16)}
+          related={related.slice(0, 16)}
+          fromChannel={fromChannel.slice(0, 16)}
+          channelName={v.channel?.name ?? "このチャンネル"}
+          shorts={upShorts}
+        />
+      </div>
+      <div className="lg:col-start-1 lg:row-start-2">
+        <CommentsSection
+          videoId={v.id}
+          initialComments={comments}
+          uploaderHandle={v.channel?.handle ?? ""}
+          premiereState={v.premiere?.state ?? null}
+          premiereAt={v.premiereAt}
+        />
+      </div>
     </div>
   );
 }
