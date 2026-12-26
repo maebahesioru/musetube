@@ -36,7 +36,7 @@ export default async function Channel({ params }: { params: Promise<{ handle: st
       {shorts.length > 0 && (
         <section className="mt-8">
           <h2 className="mb-3 text-lg font-bold">Shorts</h2>
-          <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-8">
+          <div className="grid max-w-[880px] grid-cols-3 gap-3">
             {shorts.map((v) => <VideoCard key={v.id} v={v} />)}
           </div>
         </section>

@@ -1,0 +1,43 @@
+// Home feed category chips (YouTube-style). Categories are either set explicitly
+// at upload time (videos.category) or inferred from title/description keywords.
+
+export const CATEGORY_NAMES = [
+  "ゲーム", "ニュース", "ポッドキャスト", "ライブ", "音楽", "ミックス",
+  "アニメーション", "アクション", "アドベンチャー", "観光", "マインクラフト",
+] as const;
+export type CategoryName = (typeof CATEGORY_NAMES)[number];
+
+export const SPECIAL_CHIPS = ["最近アップロードされた動画", "視聴済み", "新しい動画の発見"] as const;
+export type SpecialChip = (typeof SPECIAL_CHIPS)[number];
+
+export const CHIPS: string[] = ["すべて", ...CATEGORY_NAMES, ...SPECIAL_CHIPS];
+
+const KEYWORDS: Record<CategoryName, string[]> = {
+  "マインクラフト": ["マインクラフト", "マイクラ", "minecraft"],
+  "ゲーム": ["ゲーム", "実況", "rpg", "fps", "対戦", "プレイ動画", "game", "gaming", "ゆっくり実況"],
+  "ニュース": ["ニュース", "速報", "news", "時事", "報道"],
+  "ポッドキャスト": ["ポッドキャスト", "podcast", "ラジオ", "対談"],
+  "ライブ": ["ライブ", "生配信", "生放送", "live", "配信アーカイブ"],
+  "音楽": ["音楽", "歌ってみた", "演奏", "music", "mv", "bgm", "カバー", "曲"],
+  "ミックス": ["ミックス", "メドレー", "mix", "dj"],
+  "アニメーション": ["アニメーション", "アニメ", "animation", "イラスト", "漫画"],
+  "アクション": ["アクション", "action", "格闘", "バトル"],
+  "アドベンチャー": ["アドベンチャー", "adventure", "冒険", "探索"],
+  "観光": ["観光", "旅行", "旅行動画", "travel", "温泉", "名所", "絶景"],
+};
+
+export function isCategoryName(s: string): s is CategoryName {
+  return (CATEGORY_NAMES as readonly string[]).includes(s);
+}
+
+export type ClassifiableVideo = { title: string; description?: string; category?: string };
+
+/** Explicit upload-time category wins; otherwise keyword inference (Minecraft first, it is also a game). */
+export function classifyVideo(v: ClassifiableVideo): CategoryName | null {
+  if (v.category && isCategoryName(v.category)) return v.category;
+  const text = `${v.title} ${v.description || ""}`.toLowerCase();
+  for (const name of CATEGORY_NAMES) {
+    if (KEYWORDS[name].some((k) => text.includes(k.toLowerCase()))) return name;
+  }
+  return null;
+}

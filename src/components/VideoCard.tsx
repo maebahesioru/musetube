@@ -22,8 +22,30 @@ export function Avatar({ name, color, size = 36 }: { name: string; color: string
   );
 }
 
-export default function VideoCard({ v }: { v: VideoCardData }) {
+export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; layout?: "grid" | "row" }) {
   const href = v.kind === "short" ? `/shorts?id=${v.id}` : `/watch/${v.id}`;
+  if (layout === "row") {
+    // Compact horizontal card for the watch-page "Up next" column (YouTube right-rail size).
+    return (
+      <Link href={href} className="group flex gap-2">
+        <div className="relative w-[168px] shrink-0 overflow-hidden rounded-lg bg-neutral-900" style={{ aspectRatio: "16/9" }}>
+          {v.thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={v.thumbnail} alt={v.title} className="h-full w-full object-cover" />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-neutral-600"><IconFilm size={28} /></div>
+          )}
+          <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[11px]">{fmtDuration(v.duration)}</span>
+          {v.kind === "short" && <span className="absolute left-1 top-1 rounded bg-rose-600 px-1 py-0.5 text-[10px] font-bold">Shorts</span>}
+        </div>
+        <div className="min-w-0 py-0.5">
+          <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
+          {v.channel && <p className="mt-1 truncate text-xs text-neutral-400">{v.channel.name}</p>}
+          <p className="text-xs text-neutral-400">{v.views} 回視聴 • {v.createdAt.slice(0, 10)}</p>
+        </div>
+      </Link>
+    );
+  }
   return (
     <Link href={href} className="group block">
       <div className="relative overflow-hidden rounded-xl bg-neutral-900" style={{ aspectRatio: v.kind === "short" ? "9/16" : "16/9" }}>

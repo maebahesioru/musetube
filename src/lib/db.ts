@@ -61,6 +61,11 @@ function getDb(): DatabaseSync {
       PRIMARY KEY (subscriber_id, channel_id)
     );
   `);
+  // Migration: videos.category (explicit category set at upload; may be '')
+  const cols = db.prepare("PRAGMA table_info(videos)").all() as unknown as { name: string }[];
+  if (!cols.some((c) => c.name === "category")) {
+    db.exec("ALTER TABLE videos ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+  }
   g.__musetubeDb = db;
   return db;
 }
@@ -72,7 +77,7 @@ export interface ChannelRow {
 export interface VideoRow {
   id: number; channel_id: number; title: string; description: string;
   filename: string; thumb: string | null; duration: number; width: number; height: number;
-  kind: string; views: number; created_at: string;
+  kind: string; views: number; created_at: string; category?: string;
 }
 
 export function publicChannel(c: ChannelRow) {
@@ -97,6 +102,7 @@ export function publicVideo(v: VideoRow) {
     thumbnail: v.thumb ? `/media/${v.thumb}` : null,
     duration: v.duration, width: v.width, height: v.height,
     kind: v.kind, views: v.views, likes: likes.n, dislikes: dislikes.n, commentCount: comments.n,
+    category: v.category || "",
     channel: ch ? publicChannel(ch) : null, createdAt: v.created_at,
   };
 }

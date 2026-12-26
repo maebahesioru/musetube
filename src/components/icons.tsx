@@ -91,3 +91,15 @@ export function IconDoc({ size = 24, className }: P) {
 export function IconShield({ size = 24, className }: P) {
   return <svg {...base(size, className)}><path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" /></svg>;
 }
+export function IconMic({ size = 24, className }: P) {
+  return <svg {...base(size, className)}><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21H7v2h10v-2h-4v-3.08A7 7 0 0 0 19 11h-2z" /></svg>;
+}
+export function IconBell({ size = 24, className }: P) {
+  return <svg {...base(size, className)}><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a2.5 2.5 0 0 0-5 0v.68C6.64 5.36 5 7.92 5 11v5l-2 2v1h18v-1l-2-2z" /></svg>;
+}
+export function IconKey({ size = 24, className }: P) {
+  return <svg {...base(size, className)}><path d="M12.65 10.37a5.5 5.5 0 1 0 3.98 6.83c.2.2.48.31.77.31H19a2 2 0 0 0 2-2v-2h-4v-2h4v-1.6a2 2 0 0 0-.59-1.43l-4.6-4.6a5.48 5.48 0 0 0-3.16-1zM9 9.5A1.75 1.75 0 1 1 10.75 11 1.75 1.75 0 0 1 9 9.5z" transform="translate(-1.5 1)" /></svg>;
+}
+export function IconCopy({ size = 24, className }: P) {
+  return <svg {...base(size, className)}><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z" /></svg>;
+}

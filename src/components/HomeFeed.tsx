@@ -1,0 +1,122 @@
+"use client";
+import { useMemo, useState } from "react";
+import VideoCard, { type VideoCardData } from "./VideoCard";
+import { IconBolt } from "./icons";
+import { CHIPS, classifyVideo, isCategoryName } from "@/lib/categories";
+import { getHistory, useStoreTick } from "@/lib/store";
+
+type V = VideoCardData & { description: string; category: string };
+
+function VideoGrid({ items }: { items: V[] }) {
+  return (
+    <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {items.map((v) => <VideoCard key={v.id} v={v} />)}
+    </div>
+  );
+}
+
+function ShortsShelf({ items }: { items: V[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="my-8">
+      <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><span className="text-rose-500"><IconBolt size={21} /></span> Shorts</h2>
+      <div className="grid max-w-[880px] grid-cols-3 gap-3">
+        {items.map((v) => <VideoCard key={v.id} v={v} />)}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * YouTube-style home feed: category chips on top; default layout is
+ * one row of videos -> Shorts shelf (3 across) -> more videos.
+ * Chips actually filter: categories via explicit category / keyword inference,
+ * 視聴済み via local watch history, 新しい動画の発見 = unwatched shuffled.
+ */
+export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] }) {
+  const [chip, setChip] = useState("すべて");
+  const [shuffleSeed, setShuffleSeed] = useState(0);
+  useStoreTick();
+  const watchedIds = useMemo(() => new Set(getHistory().map((h) => h.id)), [chip]);
+
+  const select = (c: string) => {
+    setChip(c);
+    if (c === "新しい動画の発見") setShuffleSeed((s) => s + 1);
+  };
+
+  const filtered = useMemo(() => {
+    if (chip === "すべて" || chip === "最近アップロードされた動画") return null;
+    let poolV = videos;
+    let poolS = shorts;
+    if (isCategoryName(chip)) {
+      poolV = videos.filter((v) => classifyVideo(v) === chip);
+      poolS = shorts.filter((v) => classifyVideo(v) === chip);
+    } else if (chip === "視聴済み") {
+      poolV = videos.filter((v) => watchedIds.has(v.id));
+      poolS = shorts.filter((v) => watchedIds.has(v.id));
+    } else if (chip === "新しい動画の発見") {
+      const unV = videos.filter((v) => !watchedIds.has(v.id));
+      const unS = shorts.filter((v) => !watchedIds.has(v.id));
+      // deterministic shuffle by seed so it changes per click, stable per render
+      const sh = <T,>(arr: T[]) => {
+        const a = [...arr];
+        let s = shuffleSeed * 2654435761 + 97;
+        for (let i = a.length - 1; i > 0; i--) {
+          s = (s * 1103515245 + 12345) % 2147483648;
+          const j = s % (i + 1);
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+      };
+      poolV = sh(unV); poolS = sh(unS);
+    }
+    return { videos: poolV, shorts: poolS };
+  }, [chip, videos, shorts, watchedIds, shuffleSeed]);
+
+  const firstRow = videos.slice(0, 4);
+  const rest = videos.slice(4);
+
+  return (
+    <div>
+      <div className="sticky top-14 z-30 -mx-4 bg-[#0f0f0f]/95 px-4 py-2.5 backdrop-blur">
+        <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {CHIPS.map((c) => (
+            <button
+              key={c} type="button" onClick={() => select(c)} aria-pressed={chip === c}
+              className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium transition ${chip === c ? "bg-neutral-100 text-black" : "bg-neutral-800 text-neutral-100 hover:bg-neutral-700"}`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {!filtered && (
+        <>
+          <div className="pt-2"><VideoGrid items={firstRow} /></div>
+          <ShortsShelf items={shorts} />
+          {rest.length > 0 && <VideoGrid items={rest} />}
+          {videos.length === 0 && shorts.length === 0 && (
+            <p className="py-10 text-center text-neutral-400">まだ動画がありません。</p>
+          )}
+        </>
+      )}
+
+      {filtered && (
+        <div className="pt-2">
+          {filtered.videos.length === 0 && filtered.shorts.length === 0 ? (
+            <p className="py-10 text-center text-neutral-400">
+              「{chip}」に当てはまる動画はまだありません。
+              {chip === "視聴済み" && "動画を再生すると、ここに表示されます。"}
+            </p>
+          ) : (
+            <>
+              <VideoGrid items={filtered.videos} />
+              <ShortsShelf items={filtered.shorts} />
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

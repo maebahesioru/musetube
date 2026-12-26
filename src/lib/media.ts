@@ -52,3 +52,15 @@ export async function ingestVideo(inputPath: string, base: string) {
   const kind = finalMeta.height > finalMeta.width ? "short" : "video";
   return { filename: outName, thumb: thumbName, ...finalMeta, kind };
 }
+
+/** Normalize a user-supplied thumbnail image to a stored JPG. Returns the stored file name. */
+export async function saveCustomThumbnail(inputPath: string, base: string): Promise<string> {
+  const name = `${base}-custom.jpg`;
+  const out = path.join(MEDIA_DIR, name);
+  await run("ffmpeg", [
+    "-y", "-i", inputPath, "-frames:v", "1",
+    "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", out,
+  ]);
+  if (!fs.existsSync(out)) throw new Error("thumbnail processing failed");
+  return name;
+}

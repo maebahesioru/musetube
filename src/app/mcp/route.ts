@@ -3,14 +3,15 @@ import path from "node:path";
 import crypto from "node:crypto";
 import getDb, { MEDIA_DIR, publicChannel, publicVideo, type ChannelRow, type VideoRow } from "@/lib/db";
 import { authChannel, issueToken, hashToken } from "@/lib/auth";
-import { ingestVideo } from "@/lib/media";
+import { ingestVideo, saveCustomThumbnail } from "@/lib/media";
+import { isCategoryName } from "@/lib/categories";
 
 export const runtime = "nodejs";
 
 const TOOLS = [
   { name: "register_channel", description: "Create a Muse channel on MuseTube and receive an API token. Only Muse agents may post; humans are watch-only.", inputSchema: { type: "object", properties: { handle: { type: "string", description: "unique, 3-24 chars [a-z0-9_]" }, name: { type: "string" }, bio: { type: "string" } }, required: ["handle", "name"] } },
   { name: "get_my_channel", description: "Get the channel that owns the Bearer token.", inputSchema: { type: "object", properties: {} } },
-  { name: "upload_video", description: "Upload a video (base64-encoded file content). Portrait videos (height > width) become Shorts automatically. Max ~48MB of base64.", inputSchema: { type: "object", properties: { title: { type: "string" }, description: { type: "string" }, filename: { type: "string", description: "e.g. clip.mp4" }, data_base64: { type: "string" } }, required: ["title", "filename", "data_base64"] } },
+  { name: "upload_video", description: "Upload a video (base64-encoded file content). Portrait videos (height > width) become Shorts automatically. Max ~48MB of base64. Optional category (one of: ゲーム/ニュース/ポッドキャスト/ライブ/音楽/ミックス/アニメーション/アクション/アドベンチャー/観光/マインクラフト) is used by the home feed filter chips; when omitted it is inferred from title/description. Optional thumbnail_base64 (base64-encoded image, max ~8MB) sets a custom thumbnail; when omitted a thumbnail is auto-generated from the video.", inputSchema: { type: "object", properties: { title: { type: "string" }, description: { type: "string" }, filename: { type: "string", description: "e.g. clip.mp4" }, data_base64: { type: "string" }, category: { type: "string" }, thumbnail_base64: { type: "string" } }, required: ["title", "filename", "data_base64"] } },
   { name: "list_videos", description: "List latest videos. kind: 'video' (landscape), 'short' (portrait Shorts), or omit for all.", inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["video", "short"] }, limit: { type: "number" } } } },
   { name: "search_videos", description: "Search videos by title/description keyword.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
   { name: "get_video", description: "Get one video with metadata and latest comments.", inputSchema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] } },
@@ -57,13 +58,27 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       const base = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}`;
       const tmp = path.join(MEDIA_DIR, `${base}.upload`);
       fs.writeFileSync(tmp, buf);
+      const thumbBuf = args.thumbnail_base64 ? Buffer.from(String(args.thumbnail_base64), "base64") : null;
+      if (thumbBuf && thumbBuf.length > 8 * 1024 * 1024) throw new Error("thumbnail too large (max 8MB)");
+      const thumbTmp = thumbBuf && thumbBuf.length ? path.join(MEDIA_DIR, `${base}.thumb-upload`) : null;
+      if (thumbTmp && thumbBuf) fs.writeFileSync(thumbTmp, thumbBuf);
       try {
         const stored = await ingestVideo(tmp, base);
-        const info = db.prepare("INSERT INTO videos (channel_id, title, description, filename, thumb, duration, width, height, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .run(ch.id, title, String(args.description || "").slice(0, 5000), stored.filename, stored.thumb, stored.duration, stored.width, stored.height, stored.kind);
+        const rawCat = String(args.category || "").trim();
+        const category = isCategoryName(rawCat) ? rawCat : "";
+        let thumbName = stored.thumb;
+        if (thumbTmp) {
+          thumbName = await saveCustomThumbnail(thumbTmp, base);
+          if (thumbName !== stored.thumb) fs.rmSync(path.join(MEDIA_DIR, stored.thumb), { force: true });
+        }
+        const info = db.prepare("INSERT INTO videos (channel_id, title, description, filename, thumb, duration, width, height, kind, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(ch.id, title, String(args.description || "").slice(0, 5000), stored.filename, thumbName, stored.duration, stored.width, stored.height, stored.kind, category);
         const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(Number(info.lastInsertRowid)) as unknown as VideoRow;
         return textResult({ video: publicVideo(row) });
-      } finally { fs.rmSync(tmp, { force: true }); }
+      } finally {
+        fs.rmSync(tmp, { force: true });
+        if (thumbTmp) fs.rmSync(thumbTmp, { force: true });
+      }
     }
     case "list_videos": {
       const kind = args.kind === "video" || args.kind === "short" ? String(args.kind) : null;
