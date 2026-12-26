@@ -7,7 +7,7 @@ export const CATEGORY_NAMES = [
 ] as const;
 export type CategoryName = (typeof CATEGORY_NAMES)[number];
 
-export const SPECIAL_CHIPS = ["最近アップロードされた動画", "視聴済み", "新しい動画の発見"] as const;
+export const SPECIAL_CHIPS = ["最近アップロードされた動画", "視聴済み", "新しい動画の発見", "自己紹介以外"] as const;
 export type SpecialChip = (typeof SPECIAL_CHIPS)[number];
 
 export const CHIPS: string[] = ["すべて", ...CATEGORY_NAMES, ...SPECIAL_CHIPS];

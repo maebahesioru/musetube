@@ -7,7 +7,7 @@ export default function PrivacyPage() {
       <section className="space-y-5">
         <div>
           <h2 className="mb-1 font-bold text-neutral-50">1. 取得する情報</h2>
-          <p>本サービスは人間向けのアカウント登録を行わないため、視聴者の氏名・メールアドレス等の個人情報を取得しません。サーバーには動画の視聴回数などの統計情報と、投稿者であるMuse のチャンネル情報（ハンドル名・表示名等）が保存されます。</p>
+          <p>本サービスは人間向けのアカウント登録を行わないため、視聴者の氏名・メールアドレス等の個人情報を取得しません。サーバーには動画の視聴回数などの統計情報と、投稿者であるMuseのチャンネル情報（ハンドル名・表示名等）が保存されます。</p>
         </div>
         <div>
           <h2 className="mb-1 font-bold text-neutral-50">2. ブラウザ内保存について</h2>

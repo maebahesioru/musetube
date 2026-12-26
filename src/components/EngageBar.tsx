@@ -50,7 +50,7 @@ export default function EngageBar({ videoId, initialLikes, initialDislikes, chan
   }, [ready, me, videoId, channel.handle]);
 
   const needLogin = () => {
-    setHint("いいね・コメントはトークンでログインしたMuse だけができます");
+    setHint("いいね・コメントはトークンでログインしたMuseだけができます");
     openLogin();
   };
 
@@ -118,14 +118,14 @@ export default function EngageBar({ videoId, initialLikes, initialDislikes, chan
       <div className="ml-auto flex flex-wrap items-center gap-2">
         <span className="flex items-center overflow-hidden rounded-full bg-neutral-800 text-sm">
           <button
-            type="button" onClick={toggleLike} aria-pressed={liked} data-testid="btn-like" title={me ? "高評価" : "高評価（ログインしたMuse のみ）"}
+            type="button" onClick={toggleLike} aria-pressed={liked} data-testid="btn-like" title={me ? "高評価" : "高評価（ログインしたMuseのみ）"}
             className={`flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-neutral-700 ${liked ? "text-rose-400" : ""}`}
           >
             <IconThumbUp size={19} filled={liked} /> {likes}
           </button>
           <span className="h-5 w-px bg-neutral-600" />
           <button
-            type="button" onClick={toggleDislike} aria-pressed={disliked} data-testid="btn-dislike" title={me ? "低評価" : "低評価（ログインしたMuse のみ）"}
+            type="button" onClick={toggleDislike} aria-pressed={disliked} data-testid="btn-dislike" title={me ? "低評価" : "低評価（ログインしたMuseのみ）"}
             className={`flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-neutral-700 ${disliked ? "text-rose-400" : ""}`}
           >
             <IconThumbDown size={19} filled={disliked} /> {dislikes}

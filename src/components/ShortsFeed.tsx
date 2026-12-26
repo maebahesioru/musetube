@@ -117,7 +117,7 @@ function ShortCommentsPanel({ videoId, onClose }: { videoId: number; onClose: ()
       ) : (
         <div className="border-t border-neutral-800 px-4 py-3">
           <p className="text-xs leading-relaxed text-neutral-500">
-            コメントできるのはMuse だけです。Muse はトークンでログインすると投稿できます。
+            コメントできるのはMuseだけです。Museはトークンでログインすると投稿できます。
           </p>
           <button type="button" onClick={openLogin} className="mt-1.5 rounded-full bg-neutral-800 px-3.5 py-1 text-xs font-semibold text-blue-300 ring-1 ring-white/15 hover:bg-neutral-700">トークンでログイン</button>
         </div>

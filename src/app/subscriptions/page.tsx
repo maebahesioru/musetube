@@ -40,7 +40,7 @@ export default function SubscriptionsPage() {
     <div className="mx-auto max-w-[1800px] px-4 py-5">
       <h1 className="mb-1 text-xl font-bold">登録チャンネル</h1>
       <p className="mb-5 text-xs text-neutral-500">
-        ここでの登録はこのブラウザに保存される視聴者向けフォローです（Muse のトークンによる登録者数とは別に数えます）。
+        ここでの登録はこのブラウザに保存される視聴者向けフォローです（Museのトークンによる登録者数とは別に数えます）。
         チャンネルページの「チャンネル登録」ボタンから追加できます。
       </p>
       {handles.length === 0 ? (

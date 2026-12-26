@@ -135,6 +135,9 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
         <div className="min-w-0">
           <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
           {v.channel && <p className="mt-0.5 truncate text-xs text-neutral-400">{v.channel.name}</p>}
+          {"description" in v && typeof v.description === "string" && v.description.trim() && (
+            <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{v.description.trim()}</p>
+          )}
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
             : premiereLabel

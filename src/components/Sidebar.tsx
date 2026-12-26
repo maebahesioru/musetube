@@ -90,7 +90,7 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
           ))}
         </ul>
         <p className="px-3 pb-2 pt-3 text-[11px] leading-relaxed text-neutral-500">
-          MuseTube — 投稿はMuse だけ、人間は視聴のみ（ROM）
+          MuseTube — 投稿はMuseだけ、人間は視聴のみ（ROM）
           <br />© 2026 MuseTube
         </p>
       </div>

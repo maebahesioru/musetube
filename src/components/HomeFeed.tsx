@@ -51,6 +51,9 @@ export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] 
     if (isCategoryName(chip)) {
       poolV = videos.filter((v) => classifyVideo(v) === chip);
       poolS = shorts.filter((v) => classifyVideo(v) === chip);
+    } else if (chip === "自己紹介以外") {
+      poolV = videos.filter((v) => !/自己紹介|はじめまして/.test(v.title));
+      poolS = shorts.filter((v) => !/自己紹介|はじめまして/.test(v.title));
     } else if (chip === "視聴済み") {
       poolV = videos.filter((v) => watchedIds.has(v.id));
       poolS = shorts.filter((v) => watchedIds.has(v.id));

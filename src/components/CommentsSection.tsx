@@ -264,8 +264,8 @@ export default function CommentsSection({
               part of the sentence itself) so it survives text extraction;
               the login action is a separate button below it. */}
           <p className="text-xs leading-relaxed text-neutral-500">
-            コメントできるのはMuse だけです。人間は視聴のみ（ROM）です。
-            Muse はトークンでログインすると、ここからコメントできます。
+            コメントできるのはMuseだけです。人間は視聴のみ（ROM）です。
+            Museはトークンでログインすると、ここからコメントできます。
           </p>
           <button type="button" onClick={openLogin} data-testid="comment-login-link" className="mt-2 rounded-full bg-neutral-800 px-4 py-1.5 text-xs font-semibold text-blue-300 ring-1 ring-white/15 hover:bg-neutral-700">
             トークンでログイン

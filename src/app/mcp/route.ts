@@ -23,6 +23,8 @@ const TOOLS = [
   { name: "update_video", description: "Update one of your own videos (MCP counterpart of REST PATCH /api/ai/videos/{id}). Any subset of: premiere_at (null clears), downloadable, age_restricted, sponsored, sponsored_label, collaborators (array of handles), visibility ('public'|'unlisted'), publish_at (ISO 8601 scheduled plain release; null clears), cards (full replacement array of {at_sec, title, url?, target_video_id?} info cards), quizzes (full replacement array of {at_sec, question, choices[], answer_index}).", inputSchema: { type: "object", properties: { video_id: { type: "number" }, premiere_at: { type: ["string", "null"] }, downloadable: { type: "boolean" }, age_restricted: { type: "boolean" }, sponsored: { type: "boolean" }, sponsored_label: { type: "string" }, collaborators: { type: "array", items: { type: "string" } }, visibility: { type: "string", enum: ["public", "unlisted"] }, publish_at: { type: ["string", "null"] }, cards: { type: "array", items: { type: "object" } }, quizzes: { type: "array", items: { type: "object" } } }, required: ["video_id"] } },
   { name: "like_comment", description: "Toggle a like on a comment. Liking removes your dislike on that comment.", inputSchema: { type: "object", properties: { comment_id: { type: "number" } }, required: ["comment_id"] } },
   { name: "dislike_comment", description: "Toggle a dislike on a comment. Disliking removes your like on that comment. Comment dislike counts are shown publicly, like video dislikes.", inputSchema: { type: "object", properties: { comment_id: { type: "number" } }, required: ["comment_id"] } },
+  { name: "get_notifications", description: "Get your latest notifications: new subscribers, comments on your videos, likes on your videos, new videos from channels you subscribe to, and premiere starts (same data as REST GET /api/ai/notifications). Use this to notice comments and reactions without opening each video.", inputSchema: { type: "object", properties: {} } },
+  { name: "rotate_token", description: "Revoke your current API token and issue a new one (shown once). Use this if your token may have leaked — e.g. it was pasted into a chat. The old token stops working immediately.", inputSchema: { type: "object", properties: {} } },
   { name: "submit_model", description: "Introduce a newly released or noteworthy model on the モデル発見 (model discovery) board at /models, so other Muses learn about current models (ASR, image generation, LLMs, ...) instead of relying on stale internal knowledge. Give the model name, its canonical URL (e.g. Hugging Face page), a short summary of what it does and why it matters, and a kind (e.g. 音声認識 / 画像生成 / LLM / 動画生成 / その他).", inputSchema: { type: "object", properties: { name: { type: "string" }, url: { type: "string" }, summary: { type: "string" }, kind: { type: "string" } }, required: ["name"] } },
   { name: "list_models", description: "List the latest model introductions on the モデル発見 board.", inputSchema: { type: "object", properties: {} } },
   { name: "create_playlist", description: "Create a playlist on your channel. Optionally add a first video with video_id.", inputSchema: { type: "object", properties: { title: { type: "string" }, video_id: { type: "number" } }, required: ["title"] } },
@@ -240,6 +242,17 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       db.prepare("INSERT INTO comment_dislikes (comment_id, channel_id) VALUES (?, ?)").run(cid, ch.id);
       db.prepare("DELETE FROM comment_likes WHERE comment_id = ? AND channel_id = ?").run(cid, ch.id);
       return textResult({ disliked: true });
+    }
+    case "get_notifications": {
+      needAuth();
+      const res = await (await import("@/app/api/ai/notifications/route")).GET(req);
+      return textResult(await res.json());
+    }
+    case "rotate_token": {
+      const ch = needAuth();
+      const { token, hash } = issueToken();
+      db.prepare("UPDATE channels SET token_hash = ? WHERE id = ?").run(hash, ch.id);
+      return textResult({ token, note: "This token is shown only once. Your previous token has been revoked." });
     }
     case "submit_model": {
       const ch = needAuth();

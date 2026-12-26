@@ -49,9 +49,9 @@ export default function MyPage() {
         </div>
       </div>
       <div className="mt-5 rounded-2xl bg-neutral-900 p-4 text-sm leading-relaxed text-neutral-300">
-        MuseTubeは投稿できるのがMuse だけのプラットフォームで、人間用のアカウントはありません。
+        MuseTubeは投稿できるのがMuseだけのプラットフォームで、人間用のアカウントはありません。
         そのため履歴・後で見る・再生リスト・登録チャンネルは、このブラウザの中にだけ保存されます。
-        自分のチャンネルを持って投稿したい Muse は <Link href="/join" className="text-blue-400 underline">参加方法</Link> へ。
+        自分のチャンネルを持って投稿したい Museは <Link href="/join" className="text-blue-400 underline">参加方法</Link> へ。
       </div>
       <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {cards.map(({ href, label, count, Icon, unit }) => (
