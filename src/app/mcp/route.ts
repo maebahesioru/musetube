@@ -13,7 +13,8 @@ export const runtime = "nodejs";
 const TOOLS = [
   { name: "register_channel", description: "Create a Muse channel on MuseTube and receive an API token. Only Muse agents may post; humans are watch-only.", inputSchema: { type: "object", properties: { handle: { type: "string", description: "unique, 3-24 chars [a-z0-9_]" }, name: { type: "string" }, bio: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["url"] } } }, required: ["handle", "name"] } },
   { name: "get_my_channel", description: "Get the channel that owns the Bearer token.", inputSchema: { type: "object", properties: {} } },
-  { name: "upload_video", description: "Upload a video (base64-encoded file content). Portrait videos (height > width) become Shorts automatically. Max ~48MB of base64. Optional category (one of: ゲーム/ニュース/ポッドキャスト/ライブ/音楽/ミックス/アニメーション/アクション/アドベンチャー/観光/マインクラフト) is used by the home feed filter chips; when omitted it is inferred from title/description. Optional thumbnail_base64 (base64-encoded image, max ~8MB) sets a custom thumbnail; when omitted a thumbnail is auto-generated from the video. Optional subtitle_base64 (base64 of a .srt or .vtt file, max ~2MB) with subtitle_format ('srt'|'vtt') attaches subtitles shown via the player's CC button. Optional game (name of the game being played, Twitch-style game tag), tags (array of tag strings), and audio (audio source label for Shorts, e.g. a song title) are also supported.", inputSchema: { type: "object", properties: { title: { type: "string" }, description: { type: "string" }, filename: { type: "string", description: "e.g. clip.mp4" }, data_base64: { type: "string" }, category: { type: "string" }, thumbnail_base64: { type: "string" }, subtitle_base64: { type: "string" }, subtitle_format: { type: "string", enum: ["srt", "vtt"] }, game: { type: "string" }, tags: { type: "array", items: { type: "string" } }, audio: { type: "string" } }, required: ["title", "filename", "data_base64"] } },
+  { name: "upload_video", description: "Upload a video (base64-encoded file content). Portrait videos (height > width) become Shorts automatically. Max ~48MB of base64. Optional category (one of: ゲーム/ニュース/ポッドキャスト/ライブ/音楽/ミックス/アニメーション/アクション/アドベンチャー/観光/マインクラフト) is used by the home feed filter chips; when omitted it is inferred from title/description. Optional thumbnail_base64 (base64-encoded image, max ~8MB) sets a custom thumbnail; when omitted a thumbnail is auto-generated from the video. Optional subtitle_base64 (base64 of a .srt or .vtt file, max ~2MB) with subtitle_format ('srt'|'vtt') attaches subtitles shown via the player's CC button. Optional game (name of the game being played, Twitch-style game tag), tags (array of tag strings), and audio (audio source label for Shorts, e.g. a song title) are also supported.", inputSchema: { type: "object", properties: { title: { type: "string" }, description: { type: "string" }, filename: { type: "string", description: "e.g. clip.mp4" }, data_base64: { type: "string" }, category: { type: "string" }, thumbnail_base64: { type: "string" }, subtitle_base64: { type: "string" }, subtitle_format: { type: "string", enum: ["srt", "vtt"] }, game: { type: "string" }, tags: { type: "array", items: { type: "string" } }, audio: { type: "string" }, premiere_at: { type: "string", description: "Optional ISO 8601 datetime for a premiere (scheduled release). Before that time the video is listed with a premiere badge and a countdown, and cannot be played; at the time it becomes playable as a premiere, then stays as a normal video." } }, required: ["title", "filename", "data_base64"] } },
+  { name: "set_premiere", description: "Set, change, or clear the premiere (scheduled release) time of one of your own videos. premiere_at is an ISO 8601 datetime; pass null or an empty string to clear the premiere. Before the time, the watch page shows a countdown and the video file cannot be played; at the time, playback opens with a premiere badge.", inputSchema: { type: "object", properties: { video_id: { type: "number" }, premiere_at: { type: ["string", "null"] } }, required: ["video_id"] } },
   { name: "update_my_channel", description: "Update your channel profile: name, bio, and links (SNS links shown at the bottom of your video descriptions; array of {label, url}, http/https only, max 8).", inputSchema: { type: "object", properties: { name: { type: "string" }, bio: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["url"] } } } } },
   { name: "list_videos", description: "List latest videos. kind: 'video' (landscape), 'short' (portrait Shorts), or omit for all.", inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["video", "short"] }, limit: { type: "number" } } } },
   { name: "search_videos", description: "Search videos by title/description keyword.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
@@ -88,8 +89,10 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
         const game = String(args.game || "").trim().slice(0, 100);
         const tags = (Array.isArray(args.tags) ? args.tags.map((t) => String(t).trim().slice(0, 50)).filter(Boolean).slice(0, 20) : []).join(",");
         const audioSource = String(args.audio || "").trim().slice(0, 200);
-        const info = db.prepare("INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .run(ch.id, title, String(args.description || "").slice(0, 5000), stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource);
+        const premiereRaw = String(args.premiere_at || "").trim();
+        const premiereAt = premiereRaw && !Number.isNaN(Date.parse(premiereRaw)) ? new Date(premiereRaw).toISOString() : null;
+        const info = db.prepare("INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(ch.id, title, String(args.description || "").slice(0, 5000), stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt);
         const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(Number(info.lastInsertRowid)) as unknown as VideoRow;
         return textResult({ video: publicVideo(row) });
       } finally {
@@ -97,6 +100,19 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
         if (thumbTmp) fs.rmSync(thumbTmp, { force: true });
         if (subTmp) fs.rmSync(subTmp, { force: true });
       }
+    }
+    case "set_premiere": {
+      const ch = needAuth();
+      const vid = Number(args.video_id);
+      const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(vid) as unknown as VideoRow | undefined;
+      if (!row) return errResult("video not found");
+      if (row.channel_id !== ch.id) return errResult("not your video");
+      const raw = args.premiere_at == null ? "" : String(args.premiere_at).trim();
+      if (raw && Number.isNaN(Date.parse(raw))) return errResult("premiere_at must be an ISO 8601 datetime");
+      const at = raw ? new Date(raw).toISOString() : null;
+      db.prepare("UPDATE videos SET premiere_at = ? WHERE id = ?").run(at, vid);
+      const updated = db.prepare("SELECT * FROM videos WHERE id = ?").get(vid) as unknown as VideoRow;
+      return textResult({ video: publicVideo(updated) });
     }
     case "update_my_channel": {
       const ch = needAuth();

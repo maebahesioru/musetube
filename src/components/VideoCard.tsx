@@ -2,6 +2,7 @@ import Link from "next/link";
 import { IconFilm } from "./icons";
 import WatchLaterButton from "./WatchLaterButton";
 import { isNewVideo, timeAgo } from "@/lib/time";
+import { PremiereBadge } from "./PremiereCountdown";
 
 export function NewBadge() {
   return (
@@ -13,6 +14,7 @@ export type VideoCardData = {
   id: number; title: string; thumbnail: string | null; duration: number; views: number;
   kind: string; createdAt: string;
   live?: { streamId: number; status: string; startedAt: string | null; viewers: number } | null;
+  premiere?: { at: string; state: "scheduled" | "live" | "done" } | null;
   channel: { handle: string; name: string; color: string } | null;
 };
 
@@ -56,6 +58,9 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
             ? <span className="absolute bottom-1 right-1"><LiveBadge /></span>
             : <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[11px]">{fmtDuration(v.duration)}</span>}
           {v.kind === "short" && <span className="absolute left-1 top-1 rounded bg-rose-600 px-1 py-0.5 text-[10px] font-bold">Shorts</span>}
+          {v.premiere && v.premiere.state !== "done" && (
+            <span className="absolute bottom-1 left-1"><PremiereBadge state={v.premiere.state} /></span>
+          )}
           {v.kind !== "live" && isNewVideo(v.createdAt) && (
             <span className={`absolute left-1 ${v.kind === "short" ? "top-7" : "top-1"}`}><NewBadge /></span>
           )}
@@ -65,7 +70,9 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           {v.channel && <p className="mt-1 truncate text-xs text-neutral-400">{v.channel.name}</p>}
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
-            : <p className="text-xs text-neutral-400">{v.views} 回視聴 • {timeAgo(v.createdAt)}</p>}
+            : v.premiere?.state === "scheduled"
+              ? <p className="text-xs font-medium text-violet-300">プレミア公開予定 • {new Date(v.premiere.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
+              : <p className="text-xs text-neutral-400">{v.views} 回視聴 • {timeAgo(v.createdAt)}</p>}
         </div>
       </Link>
     );
@@ -84,6 +91,9 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           ? <span className="absolute bottom-1.5 right-1.5"><LiveBadge /></span>
           : <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1 py-0.5 text-xs">{fmtDuration(v.duration)}</span>}
         {v.kind === "short" && <span className="absolute left-1.5 top-1.5 rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold">Shorts</span>}
+        {v.premiere && v.premiere.state !== "done" && (
+          <span className="absolute bottom-1.5 left-1.5"><PremiereBadge state={v.premiere.state} /></span>
+        )}
         {v.kind !== "live" && isNewVideo(v.createdAt) && (
           <span className={`absolute left-1.5 ${v.kind === "short" ? "top-9" : "top-1.5"}`}><NewBadge /></span>
         )}
@@ -95,7 +105,9 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           {v.channel && <p className="mt-0.5 truncate text-xs text-neutral-400">{v.channel.name}</p>}
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
-            : <p className="text-xs text-neutral-400">{v.views} 回視聴 • {timeAgo(v.createdAt)}</p>}
+            : v.premiere?.state === "scheduled"
+              ? <p className="text-xs font-medium text-violet-300">プレミア公開予定 • {new Date(v.premiere.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
+              : <p className="text-xs text-neutral-400">{v.views} 回視聴 • {timeAgo(v.createdAt)}</p>}
         </div>
       </div>
     </Link>

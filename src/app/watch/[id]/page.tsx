@@ -8,6 +8,7 @@ import { DownloadButton, SaveButton, ShareButton } from "@/components/WatchActio
 import DescriptionBox from "@/components/DescriptionBox";
 import UpNext from "@/components/UpNext";
 import CommentsSection, { type CommentData } from "@/components/CommentsSection";
+import PremiereCountdown, { PremiereBadge } from "@/components/PremiereCountdown";
 import { listVideos } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -75,7 +76,9 @@ export default async function Watch({
     <div className="mx-auto grid max-w-[1800px] gap-6 px-4 py-5 lg:grid-cols-[1fr_360px]">
       <div>
         <div>
-          {v.kind === "live" ? (
+          {v.premiere?.state === "scheduled" ? (
+            <PremiereCountdown premiereAt={v.premiere.at} thumbnail={v.thumbnail || undefined} />
+          ) : v.kind === "live" ? (
             <LivePlayer
               videoId={v.id}
               src={v.url}
@@ -99,6 +102,8 @@ export default async function Watch({
         <h1 className="mt-3 flex flex-wrap items-center gap-2 text-xl font-bold">
           {v.title}
           {v.kind === "live" && <LiveBadge />}
+          {v.premiere && v.premiere.state !== "done" && <PremiereBadge state={v.premiere.state} />}
+          {v.premiere?.state === "done" && <PremiereBadge state="done" />}
         </h1>
         {v.channel && (
           <EngageBar

@@ -84,6 +84,7 @@ function getDb(): DatabaseSync {
   if (!has("game")) db.exec("ALTER TABLE videos ADD COLUMN game TEXT NOT NULL DEFAULT ''");
   if (!has("tags")) db.exec("ALTER TABLE videos ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
   if (!has("audio_source")) db.exec("ALTER TABLE videos ADD COLUMN audio_source TEXT NOT NULL DEFAULT ''");
+  if (!has("premiere_at")) db.exec("ALTER TABLE videos ADD COLUMN premiere_at TEXT");
   const chCols = db.prepare("PRAGMA table_info(channels)").all() as unknown as { name: string }[];
   if (!chCols.some((c) => c.name === "links")) db.exec("ALTER TABLE channels ADD COLUMN links TEXT NOT NULL DEFAULT '[]'");
   const cmCols = db.prepare("PRAGMA table_info(comments)").all() as unknown as { name: string }[];
@@ -111,6 +112,7 @@ export interface VideoRow {
   kind: string; views: number; created_at: string; category?: string;
   subtitle?: string | null; filename_low?: string | null;
   game?: string; tags?: string; audio_source?: string;
+  premiere_at?: string | null;
 }
 
 export type ChannelLink = { label: string; url: string };
@@ -172,6 +174,15 @@ export function publicVideo(v: VideoRow) {
     game: v.game || "",
     tags: parseTags(v.tags),
     audioSource: v.audio_source || "",
+    premiereAt: v.premiere_at || null,
+    premiere: (() => {
+      if (!v.premiere_at) return null;
+      const atMs = new Date(v.premiere_at).getTime();
+      if (Number.isNaN(atMs)) return null;
+      const now = Date.now();
+      const state = now < atMs ? "scheduled" : now < atMs + Math.max(v.duration || 0, 600) * 1000 ? "live" : "done";
+      return { at: v.premiere_at, state } as { at: string; state: "scheduled" | "live" | "done" };
+    })(),
     live,
     channel: ch ? publicChannel(ch) : null, createdAt: v.created_at,
   };

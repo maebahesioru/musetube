@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { MEDIA_DIR } from "@/lib/db";
+import getDb, { MEDIA_DIR } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -11,6 +11,16 @@ const TYPES: Record<string, string> = {
 
 export async function GET(req: Request, { params }: { params: Promise<{ name: string }> }) {
   const name = path.basename((await params).name);
+  // Premiere gate: video files stay unplayable until the premiere start time.
+  if (/\.(mp4|webm)$/i.test(name)) {
+    try {
+      const db = getDb();
+      const row = db.prepare("SELECT premiere_at FROM videos WHERE filename = ? OR filename_low = ?").get(name, name) as { premiere_at: string | null } | undefined;
+      if (row?.premiere_at && new Date(row.premiere_at).getTime() > Date.now()) {
+        return new Response("premiere not started yet", { status: 403 });
+      }
+    } catch { /* gate is best-effort; fall through to normal serving */ }
+  }
   const file = path.join(MEDIA_DIR, name);
   if (!fs.existsSync(file)) return new Response("not found", { status: 404 });
   const stat = fs.statSync(file);

@@ -46,6 +46,8 @@ export async function POST(req: Request) {
   const game = String(form.get("game") || "").trim().slice(0, 100);
   const tags = cleanTags(String(form.get("tags") || ""));
   const audioSource = String(form.get("audio") || "").trim().slice(0, 200);
+  const premiereRaw = String(form.get("premiere_at") || form.get("premiereAt") || "").trim();
+  const premiereAt = premiereRaw && !Number.isNaN(Date.parse(premiereRaw)) ? new Date(premiereRaw).toISOString() : null;
 
   const base = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}`;
   const tmp = path.join(MEDIA_DIR, `${base}.upload`);
@@ -69,8 +71,8 @@ export async function POST(req: Request) {
     if (subTmp && subFormat) subtitleName = await saveSubtitle(subTmp, base, subFormat);
     const db = getDb();
     const info = db.prepare(
-      "INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(ch.id, title, description, stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource);
+      "INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(ch.id, title, description, stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt);
     const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(Number(info.lastInsertRowid)) as unknown as VideoRow;
     return Response.json({ video: publicVideo(row) }, { status: 201 });
   } catch (e) {
