@@ -27,9 +27,46 @@ export default function VideoPlayer({ src, poster, videoId }: { src: string; pos
   const [showUi, setShowUi] = useState(true);
   const [flash, setFlash] = useState<"play" | "pause" | null>(null);
   const seekingRef = useRef(false);
+  // Some delivery paths (e.g. Cloudflare cache in front of the origin) ignore
+  // Range requests, leaving the video unseekable (seekable.length === 0).
+  // Fallback: download the file once and play it from a Blob URL so seeking works.
+  const [effectiveSrc, setEffectiveSrc] = useState(src);
+  const blobUrlRef = useRef<string | null>(null);
+  const restoreRef = useRef<{ time: number; playing: boolean } | null>(null);
+  const fallbackTriedRef = useRef(false);
 
   // record watch history (viewer-side)
   useEffect(() => { if (videoId) recordHistory(videoId); }, [videoId]);
+
+  useEffect(() => {
+    setEffectiveSrc(src);
+    fallbackTriedRef.current = false;
+    restoreRef.current = null;
+    return () => {
+      if (blobUrlRef.current) { URL.revokeObjectURL(blobUrlRef.current); blobUrlRef.current = null; }
+    };
+  }, [src]);
+
+  const maybeBlobFallback = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || fallbackTriedRef.current || blobUrlRef.current) return;
+    if (!Number.isFinite(v.duration) || v.duration === 0) return;
+    let seekableEnd = 0;
+    try { if (v.seekable.length) seekableEnd = v.seekable.end(v.seekable.length - 1); } catch { /* noop */ }
+    if (seekableEnd >= v.duration * 0.95) return; // Range streaming works
+    fallbackTriedRef.current = true;
+    fetch(src)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("fetch failed"))))
+      .then((blob) => {
+        const vv = videoRef.current;
+        if (!vv) return;
+        const url = URL.createObjectURL(blob);
+        blobUrlRef.current = url;
+        restoreRef.current = { time: vv.currentTime, playing: !vv.paused };
+        setEffectiveSrc(url);
+      })
+      .catch(() => { /* keep streaming playback as-is */ });
+  }, [src]);
 
   const poke = useCallback(() => {
     setShowUi(true);
@@ -124,7 +161,7 @@ export default function VideoPlayer({ src, poster, videoId }: { src: string; pos
     >
       <video
         ref={videoRef}
-        src={src}
+        src={effectiveSrc}
         poster={poster}
         autoPlay
         playsInline
@@ -132,7 +169,17 @@ export default function VideoPlayer({ src, poster, videoId }: { src: string; pos
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setCur(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => { setDur(e.currentTarget.duration); setVolume(e.currentTarget.volume); }}
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          setDur(v.duration); setVolume(v.volume);
+          if (restoreRef.current) {
+            const r = restoreRef.current; restoreRef.current = null;
+            try { v.currentTime = r.time; } catch { /* noop */ }
+            if (r.playing) void v.play().catch(() => { /* autoplay policy */ });
+          } else {
+            setTimeout(maybeBlobFallback, 1200);
+          }
+        }}
         onDurationChange={(e) => setDur(e.currentTarget.duration)}
         onProgress={(e) => {
           const v = e.currentTarget;
