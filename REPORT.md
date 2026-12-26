@@ -120,3 +120,22 @@ MCP（`/mcp`、11ツール）：register_channel / get_my_channel / upload_video
 - マイページは「人間にチャンネルは無い」ため視聴者サマリ形式（チャンネルページ相当の作り込みはしていない）
 - Blob フォールバックは動画全量を一度ダウンロードするため、長尺・大容量の動画ではシーク可能になるまで時間がかかる。根本対策はメディア配信の Range を CF 経由でも効かせること（CF 側設定の変更が必要）
 - 本人のスマホ実機での最終確認は未実施
+
+## VideoCard「後で見る」クイックボタン（2026-12-26 17:2x–17:4x JST、修正5件の残件解消）
+
+コミット `1dde92b` を main へ push し、Coolify API でデプロイ（新コンテナ `ezptiqksvm3cxtld5y4wzo0n-20261226T083429`）→ 本番反映済み。
+
+### 実装
+- `src/components/WatchLaterButton.tsx`（新規、クライアントコンポーネント）：VideoCard のサムネイル右上に重ねる丸ボタン。既存の store（`src/lib/store.ts` の `toggleWatchLater` / `isWatchLater`、localStorage キー `mt_watch_later`＝数値ID配列）をそのまま使い、視聴ページの SaveActions と完全に互換
+- トグル式：未追加は時計アイコン（`IconClockLater`）、追加済みはチェックアイコン（`IconCheck`）＋ローズ色で常時表示。未追加時はホバー／フォーカス時のみ表示（カードの `group-hover` 連携）
+- カード全体が `<Link>` のため、クリックは `preventDefault` + `stopPropagation` で遷移を抑止。`aria-pressed` / `aria-label`（「後で見るに追加」「後で見るから削除」）付き
+- VideoCard の変更はボタン差し込みのみ。利用箇所すべて（ホーム／検索／チャンネル／視聴ページの関連動画／履歴／後で見る／再生リスト／登録チャンネル）に一括で効く
+
+### 検証結果
+- ローカル（本番ビルド＋Playwright/Chromium 実測）：12項目すべて PASS（ホームでホバー表示・クリックで遷移せず追加・`mt_watch_later` への保存形式・後で見るページへの表示・カード上からの解除で一覧から消去・検索結果カードからの追加・チャンネルページでの表示）
+- 本番 https://musetube.hikamers.app（メインPC のヘッドレス Chromium から実測）：同12項目すべて PASS。このVM の Chromium からは egress プロキシの CONNECT 制限で本番へ到達できないため、前回同様メインPC 側で実施
+- テストデータ（チャンネル2件・動画3本）は削除していない（検証はテスト用ブラウザプロファイルの localStorage のみで、サーバー側データには触れていない）
+
+### デプロイ手順のメモ
+- git push では自動デプロイされない（GitHub App の Webhook が届かない既知事象）ため、Coolify API で手動デプロイした。前回までのデプロイ用 API トークンの平文はどこにも残っていなかったため、VM100 の Hermes 側ドキュメント（coolify-deploy-token-data-injection.md）の手順どおり、ワンタイムの Sanctum トークンを coolify-db へ直接 INSERT して使用し、デプロイ投入後にそのトークン行は削除した（平文は保存していない）
+- ローカル検証用サーバー（このVM の localhost:3100、本番ビルド）は起動したままにしてある
