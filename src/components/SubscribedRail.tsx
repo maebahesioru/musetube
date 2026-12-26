@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getSubs } from "@/lib/store";
+import { t as tr } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 import { Avatar } from "./VideoCard";
 
 type Ch = { handle: string; name: string; color: string; latestTitle?: string; latestId?: number };
@@ -9,6 +11,7 @@ type Ch = { handle: string; name: string; color: string; latestTitle?: string; l
 /** Channels the viewer follows in this browser, with their latest video —
  *  surfaces the "follow channels" path near the top of the home page. */
 export default function SubscribedRail({ channels }: { channels: Ch[] }) {
+  const lang = useLang();
   const [subs, setSubs] = useState<string[]>([]);
   useEffect(() => { setSubs(getSubs()); }, []);
   const mine = channels.filter((c) => subs.includes(c.handle));
@@ -16,8 +19,8 @@ export default function SubscribedRail({ channels }: { channels: Ch[] }) {
   return (
     <section className="mt-5" data-testid="home-subscribed-rail" aria-label="登録チャンネル">
       <div className="flex items-baseline gap-3">
-        <h2 className="text-base font-bold">登録チャンネルの新着</h2>
-        <Link href="/subscriptions" className="text-xs text-blue-400 underline">登録チャンネル一覧へ</Link>
+        <h2 className="text-base font-bold">{tr(lang, "home.subscribedNew")}</h2>
+        <Link href="/subscriptions" className="text-xs text-blue-400 underline">{tr(lang, "home.subscribedList")}</Link>
       </div>
       <div className="mt-2 flex gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {mine.map((c) => (

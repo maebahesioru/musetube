@@ -1,4 +1,6 @@
 "use client";
+import { t as tr } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -76,6 +78,7 @@ function LoginModal({ onClose }: { onClose: () => void }) {
 
 /** Header top-right: login button (logged out) / notification bell + profile menu (logged in). */
 export default function AuthMenu() {
+  const lang = useLang();
   const { channel, ready } = useAuth();
   const [loginOpen, setLoginOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -101,7 +104,7 @@ export default function AuthMenu() {
           type="button" onClick={() => setLoginOpen(true)} data-testid="btn-login-open"
           className="btn-primary flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition"
         >
-          <IconKey size={17} /> <span className="hidden min-[420px]:inline">ログイン</span>
+          <IconKey size={17} /> <span className="hidden min-[420px]:inline">{tr(lang, "nav.login")}</span>
         </button>
       )}
       {ready && channel && (

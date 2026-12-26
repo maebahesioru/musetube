@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { IconMenu, IconMic, IconPlay, IconSearch } from "./icons";
 import AuthMenu from "./AuthMenu";
+import { t as tr } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 import ThemeToggle from "./ThemeToggle";
 
 type SpeechRecognitionLike = {
@@ -20,6 +22,7 @@ type SpeechResultEventLike = {
 type Suggestion = { text: string; kind: string };
 
 export default function Header({ onMenuClick }: { onMenuClick?: () => void }) {
+  const lang = useLang();
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
@@ -162,12 +165,12 @@ export default function Header({ onMenuClick }: { onMenuClick?: () => void }) {
               onChange={(e) => { setQuery(e.target.value); setSuggestOpen(true); }}
               onFocus={() => setSuggestOpen(true)}
               onKeyDown={onSearchKey}
-              placeholder={listening ? "聞き取り中…" : "検索"}
+              placeholder={listening ? "聞き取り中…" : tr(lang, "nav.search")}
               autoComplete="off"
               className="h-10 w-full min-w-0 rounded-l-full border border-neutral-700 bg-[#121212] px-4 text-sm outline-none focus:border-blue-500"
-              aria-label="検索"
+              aria-label={tr(lang, "nav.search")}
             />
-            <button className="flex h-10 shrink-0 items-center rounded-r-full border border-l-0 border-neutral-700 bg-neutral-800 px-4 text-sm" aria-label="検索">
+            <button className="flex h-10 shrink-0 items-center rounded-r-full border border-l-0 border-neutral-700 bg-neutral-800 px-4 text-sm" aria-label={tr(lang, "nav.search")}>
               <IconSearch size={20} />
             </button>
           </form>

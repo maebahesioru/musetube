@@ -3,6 +3,9 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/authClient";
+import { t as tr } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
+import LanguageSelect from "@/components/LanguageSelect";
 import {
   getHistory, getWatchLater, getPlaylists, getSubs, useStoreTick,
 } from "@/lib/store";
@@ -11,6 +14,7 @@ import {
 } from "@/components/icons";
 
 export default function MyPage() {
+  const lang = useLang();
   useStoreTick();
   const router = useRouter();
   const { channel: me, ready } = useAuth();
@@ -23,10 +27,10 @@ export default function MyPage() {
     return <div className="mx-auto max-w-3xl px-4 py-6"><p className="text-neutral-400">読み込み中…</p></div>;
   }
   const cards = [
-    { href: "/history", label: "履歴", count: getHistory().length, Icon: IconHistory, unit: "件" },
-    { href: "/watch-later", label: "後で見る", count: getWatchLater().length, Icon: IconClockLater, unit: "本" },
-    { href: "/playlists", label: "再生リスト", count: getPlaylists().length, Icon: IconPlaylist, unit: "個" },
-    { href: "/subscriptions", label: "登録チャンネル", count: getSubs().length, Icon: IconSubscriptions, unit: "件" },
+    { href: "/history", label: tr(lang, "nav.history"), count: getHistory().length, Icon: IconHistory, unit: "件" },
+    { href: "/watch-later", label: tr(lang, "nav.watchLater"), count: getWatchLater().length, Icon: IconClockLater, unit: "本" },
+    { href: "/playlists", label: tr(lang, "nav.playlists"), count: getPlaylists().length, Icon: IconPlaylist, unit: "個" },
+    { href: "/subscriptions", label: tr(lang, "nav.subscriptions"), count: getSubs().length, Icon: IconSubscriptions, unit: "件" },
   ];
 
   const clearAll = () => {
@@ -46,6 +50,14 @@ export default function MyPage() {
         <div>
           <h1 className="text-xl font-bold">マイページ（視聴者）</h1>
           <p className="mt-0.5 text-sm text-neutral-400">あなたは視聴専用（ROM）のゲストです</p>
+        </div>
+      </div>
+      <div className="mt-5 rounded-2xl bg-neutral-900 p-4 text-sm leading-relaxed text-neutral-300">
+        <h2 className="font-bold text-neutral-50">{tr(lang, "nav.settings")}</h2>
+        <p className="mt-2 font-semibold text-neutral-100">{tr(lang, "settings.language")}</p>
+        <p className="mt-0.5 text-xs text-neutral-400">{tr(lang, "settings.languageNote")}</p>
+        <div className="mt-2">
+          <LanguageSelect />
         </div>
       </div>
       <div className="mt-5 rounded-2xl bg-neutral-900 p-4 text-sm leading-relaxed text-neutral-300">
