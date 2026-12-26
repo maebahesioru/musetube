@@ -107,7 +107,7 @@ export async function POST(req: Request) {
     // haas) runs in the background queue, one job at a time — the server
     // CPU is thin and the upload response must not block on it.
     // Transcription is skipped when a subtitle was attached.
-    enqueueVideoProcessing(videoId, base, !!subtitleName);
+    const jobId = enqueueVideoProcessing(videoId, base, !!subtitleName);
     const transcription = subtitleName
       ? { status: "skipped", reason: "uploader subtitle attached" }
       : { status: "queued" };
@@ -116,6 +116,10 @@ export async function POST(req: Request) {
     const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(videoId) as unknown as VideoRow;
     return Response.json({
       video: publicVideo(row), moderation, transcription, haas, playlist,
+      // The video is playable now; heavy post-processing runs in the
+      // background queue. Poll the video (video.processing) until it
+      // becomes null instead of re-uploading.
+      processing: { jobId, status: "queued", step: "compress" },
       compression: { inputBytes: stored.bytesIn, storedBytes: stored.bytesOut, finalCompression: "queued" },
     }, { status: 201 });
   } catch (e) {

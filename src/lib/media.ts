@@ -3,8 +3,22 @@ import { promisify } from "node:util";
 import path from "node:path";
 import fs from "node:fs";
 import { MEDIA_DIR } from "./db";
+import { bgWrap, FFMPEG_THREADS } from "./bg";
 
 const run = promisify(execFile);
+
+/**
+ * Run ffmpeg with the encode thread cap (see lib/bg.ts). Background work
+ * (bg=true) additionally runs niced so it can never starve the origin.
+ */
+async function runFfmpeg(args: string[], bg: boolean) {
+  const opts = { maxBuffer: 1024 * 1024 * 64 };
+  if (bg) {
+    const [cmd, wrapped] = bgWrap("ffmpeg", args);
+    return run(cmd, wrapped, opts);
+  }
+  return run("ffmpeg", args, opts);
+}
 
 export interface ProbeResult {
   duration: number; width: number; height: number; hasVideo: boolean;
@@ -33,13 +47,14 @@ export async function probe(file: string): Promise<ProbeResult> {
  *  (the server CPU is thin, so this runs in the background queue for
  *  uploads; see lib/processQueue.ts). */
 async function transcodeCompressed(src: string, dest: string) {
-  await run("ffmpeg", [
+  await runFfmpeg([
     "-y", "-i", src,
     "-vf", "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
     "-c:v", "libx264", "-preset", "fast", "-crf", "28", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "80k", "-movflags", "+faststart",
+    "-threads", String(FFMPEG_THREADS),
     dest,
-  ], { maxBuffer: 1024 * 1024 * 64 });
+  ], true);
 }
 
 const mp4Compatible = (m: ProbeResult) =>
@@ -51,13 +66,14 @@ async function makeLowVariant(base: string, height: number): Promise<string | nu
   const lowName = `${base}-480.mp4`;
   const lowPath = path.join(MEDIA_DIR, lowName);
   try {
-    await run("ffmpeg", [
+    await runFfmpeg([
       "-y", "-i", path.join(MEDIA_DIR, `${base}.mp4`),
       "-vf", "scale='min(854,iw)':'min(480,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
       "-c:v", "libx264", "-preset", "fast", "-crf", "30", "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart",
+      "-threads", String(FFMPEG_THREADS),
       lowPath,
-    ], { maxBuffer: 1024 * 1024 * 64 });
+    ], true);
     return fs.existsSync(lowPath) ? lowName : null;
   } catch { return null; }
 }
@@ -125,13 +141,14 @@ export async function ingestVideoFast(inputPath: string, base: string) {
     await run("ffmpeg", ["-y", "-i", inputPath, "-c", "copy", "-movflags", "+faststart", outPath],
       { maxBuffer: 1024 * 1024 * 64 });
   } else {
-    await run("ffmpeg", [
+    await runFfmpeg([
       "-y", "-i", inputPath,
       "-vf", "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-b:a", "80k", "-movflags", "+faststart",
+      "-threads", String(FFMPEG_THREADS),
       outPath,
-    ], { maxBuffer: 1024 * 1024 * 64 });
+    ], false);
   }
   const finalMeta = await probe(outPath);
   const thumbName = await makeThumb(base, outPath, finalMeta.duration);

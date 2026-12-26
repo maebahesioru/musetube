@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { MEDIA_DIR } from "./db";
+import { bgWrap, WHISPER_THREADS } from "./bg";
 
 /**
  * Automatic transcription for videos uploaded without subtitles.
@@ -17,7 +18,13 @@ const SCRIPT = process.env.MUSETUBE_TRANSCRIBE_SCRIPT || path.join(process.cwd()
 
 function run(cmd: string, args: string[], timeoutMs: number): Promise<{ stdout: string; code: number }> {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
+    // Transcription only runs from the background queue: nice it and cap
+    // the whisper CPU threads so it cannot starve the origin (lib/bg.ts).
+    const [wrappedCmd, wrappedArgs] = bgWrap(cmd, args);
+    execFile(wrappedCmd, wrappedArgs, {
+      timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024,
+      env: { ...process.env, MUSETUBE_WHISPER_THREADS: String(WHISPER_THREADS) },
+    }, (err, stdout) => {
       resolve({ stdout: String(stdout || ""), code: err ? 1 : 0 });
     });
   });

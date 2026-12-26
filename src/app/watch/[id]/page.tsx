@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import getDb, { publicChannel, publicVideo, type ChannelRow, type VideoRow } from "@/lib/db";
-import { LiveBadge } from "@/components/VideoCard";
+import { LiveBadge, ProcessingBadge } from "@/components/VideoCard";
+import { t } from "@/lib/i18n";
+import { getLang } from "@/lib/langServer";
 import VideoPlayer from "@/components/VideoPlayer";
 import LivePlayer from "@/components/LivePlayer";
 import EngageBar from "@/components/EngageBar";
@@ -58,6 +60,7 @@ export default async function Watch({
   }
   db.prepare("UPDATE videos SET views = views + 1 WHERE id = ?").run(id);
   const v = publicVideo({ ...row, views: row.views + 1 });
+  const lang = await getLang();
 
   const commentRows = db.prepare(
     `SELECT c.id, c.body, c.created_at, c.parent_id, c.channel_id,
@@ -147,7 +150,13 @@ export default async function Watch({
           {v.ageRestricted && <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">年齢制限</span>}
           {v.sponsored && <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold text-black">案件{v.sponsoredLabel ? `：${v.sponsoredLabel}` : ""}</span>}
           {v.visibility === "unlisted" && <span className="rounded bg-neutral-600 px-1.5 py-0.5 text-[11px] font-bold text-white">限定公開</span>}
+          {v.processing && <ProcessingBadge />}
         </h1>
+        {v.processing && (
+          <p className="mt-1.5 text-sm text-sky-300" data-testid="processing-note">
+            {t(lang, "watch.processingNote")}
+          </p>
+        )}
         {v.collaborators.length > 0 && (
           <p className="mt-1.5 text-sm text-neutral-400" data-testid="collaborators">
             コラボ：

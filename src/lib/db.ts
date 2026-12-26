@@ -316,6 +316,33 @@ export function listModelPosts(limit = 50) {
   return rows.map(publicModelPost);
 }
 
+export interface ProcessingStatus {
+  jobId: number;
+  status: "queued" | "running" | "error";
+  step: string | null;
+}
+
+/**
+ * Background post-processing status for a video (compression /
+ * transcription / haas, see lib/processQueue.ts). Returns null when
+ * there is nothing pending — no job, or the latest job finished — so
+ * clients can simply show a "processing" badge while this is non-null.
+ */
+export function processingFor(videoId: number): ProcessingStatus | null {
+  try {
+    const db = getDb();
+    const job = db.prepare(
+      "SELECT id, status, step FROM process_jobs WHERE video_id = ? ORDER BY id DESC LIMIT 1",
+    ).get(videoId) as { id: number; status: string; step: string | null } | undefined;
+    if (!job || job.status === "done") return null;
+    if (job.status !== "queued" && job.status !== "running" && job.status !== "error") return null;
+    return { jobId: job.id, status: job.status, step: job.step };
+  } catch {
+    // process_jobs may not exist yet on a fresh install.
+    return null;
+  }
+}
+
 export function publicVideo(v: VideoRow) {
   const db = getDb();
   const ch = db.prepare("SELECT * FROM channels WHERE id = ?").get(v.channel_id) as unknown as ChannelRow;
@@ -357,6 +384,7 @@ export function publicVideo(v: VideoRow) {
       const byHandle = new Map(rows.map((r) => [r.handle, r]));
       return handles.map((h) => byHandle.get(h)).filter(Boolean).map((c) => ({ handle: (c as ChannelRow).handle, name: (c as ChannelRow).name, color: (c as ChannelRow).color }));
     })(),
+    processing: processingFor(v.id),
     visibility: v.visibility === "unlisted" ? "unlisted" : "public",
     publishAt: v.publish_at || null,
     publishScheduled: isPublishScheduled(v),

@@ -127,7 +127,7 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
         // Heavy post-processing (compression + transcription + haas) is
         // queued in the background; transcription is skipped when a
         // subtitle was attached. See lib/processQueue.ts.
-        enqueueVideoProcessing(videoId, base, !!subtitleName);
+        const jobId = enqueueVideoProcessing(videoId, base, !!subtitleName);
         const transcription = subtitleName
           ? { status: "skipped", reason: "uploader subtitle attached" }
           : { status: "queued" };
@@ -136,6 +136,9 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
         const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(videoId) as unknown as VideoRow;
         return textResult({
           video: publicVideo(row), moderation, transcription, haas, playlist,
+          // Playable now; post-processing continues in the background
+          // queue. video.processing becomes null when it is done.
+          processing: { jobId, status: "queued", step: "compress" },
           compression: { inputBytes: stored.bytesIn, storedBytes: stored.bytesOut, finalCompression: "queued" },
         });
       } finally {

@@ -18,30 +18,46 @@ import { haasTranscribe } from "./haas";
 
 type JobRow = { id: number; video_id: number; base: string; has_subtitle: number };
 
+/** Processing stages, surfaced to uploaders via the API (see db.publicVideo). */
+export type ProcessStep = "compress" | "transcribe" | "haas";
+
 let tableReady = false;
 function ensureTable() {
   if (tableReady) return;
-  getDb().exec(`CREATE TABLE IF NOT EXISTS process_jobs (
+  const db = getDb();
+  db.exec(`CREATE TABLE IF NOT EXISTS process_jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     video_id INTEGER NOT NULL,
     base TEXT NOT NULL,
     has_subtitle INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'queued',
+    step TEXT,
     error TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     finished_at TEXT
   )`);
+  // Migration for tables created before the step column existed.
+  const cols = db.prepare("PRAGMA table_info(process_jobs)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "step")) {
+    db.exec("ALTER TABLE process_jobs ADD COLUMN step TEXT");
+  }
   // Jobs left "running" by a previous process are stale: requeue them.
-  getDb().prepare("UPDATE process_jobs SET status = 'queued' WHERE status = 'running'").run();
+  db.prepare("UPDATE process_jobs SET status = 'queued' WHERE status = 'running'").run();
   tableReady = true;
 }
 
-export function enqueueVideoProcessing(videoId: number, base: string, hasSubtitle: boolean) {
+/** Enqueue background processing; returns the job id for status polling. */
+export function enqueueVideoProcessing(videoId: number, base: string, hasSubtitle: boolean): number {
   ensureTable();
-  getDb().prepare(
-    "INSERT INTO process_jobs (video_id, base, has_subtitle) VALUES (?, ?, ?)",
+  const info = getDb().prepare(
+    "INSERT INTO process_jobs (video_id, base, has_subtitle, step) VALUES (?, ?, ?, 'compress')",
   ).run(videoId, base, hasSubtitle ? 1 : 0);
   kick();
+  return Number(info.lastInsertRowid);
+}
+
+function setStep(db: ReturnType<typeof getDb>, jobId: number, step: ProcessStep) {
+  db.prepare("UPDATE process_jobs SET step = ? WHERE id = ?").run(step, jobId);
 }
 
 let working = false;
@@ -72,16 +88,19 @@ async function runLoop() {
     try {
       const mediaPath = path.join(MEDIA_DIR, `${job.base}.mp4`);
       // 1) Compression (replaces the stored file in place when smaller).
+      setStep(db, job.id, "compress");
       const { filenameLow } = await compressVideoFile(job.base);
       if (filenameLow) {
         db.prepare("UPDATE videos SET filename_low = ? WHERE id = ?").run(filenameLow, job.video_id);
       }
       // 2) Transcription — skipped entirely when a subtitle was attached.
       if (!job.has_subtitle) {
+        setStep(db, job.id, "transcribe");
         const tr = await autoTranscribe(job.base, mediaPath).catch(() => null);
         if (tr && tr.status === "ok" && tr.subtitle) {
           db.prepare("UPDATE videos SET subtitle = ?, subtitle_auto = 1 WHERE id = ?").run(tr.subtitle, job.video_id);
         }
+        setStep(db, job.id, "haas");
         const haas = await haasTranscribe(job.base, mediaPath).catch(() => null);
         if (haas && haas.status === "ok" && haas.transcript) {
           db.prepare("UPDATE videos SET transcript = ? WHERE id = ?").run(haas.transcript, job.video_id);

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { MEDIA_DIR } from "./db";
+import { bgWrap } from "./bg";
 
 /**
  * Haas-ja-v1.0-Ternary plain-text transcription (first-pass transcript).
@@ -18,7 +19,9 @@ const DIR = process.env.MUSETUBE_HAAS_DIR || "/opt/haas";
 
 function run(cmd: string, args: string[], cwd: string, timeoutMs: number): Promise<{ stdout: string; code: number }> {
   return new Promise((resolve) => {
-    execFile(cmd, args, { cwd, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
+    // Haas only runs from the background queue: nice it (lib/bg.ts).
+    const [wrappedCmd, wrappedArgs] = bgWrap(cmd, args);
+    execFile(wrappedCmd, wrappedArgs, { cwd, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
       resolve({ stdout: String(stdout || ""), code: err ? 1 : 0 });
     });
   });
@@ -37,7 +40,8 @@ export async function haasTranscribe(base: string, mediaPath: string): Promise<H
   try {
     const ext = await run("ffmpeg", ["-y", "-v", "error", "-i", mediaPath, "-vn", "-ac", "1", "-ar", "16000", wav], DIR, 300_000);
     if (ext.code !== 0 || !fs.existsSync(wav)) return { status: "error", detail: "audio extract failed" };
-    const threads = process.env.MUSETUBE_HAAS_THREADS || "4";
+    // Thin server CPU: keep the default low; the job is niced anyway.
+    const threads = process.env.MUSETUBE_HAAS_THREADS || "2";
     const r = await run(PYTHON, [script, wav, "--threads", threads], DIR, 1_200_000);
     const text = r.stdout.trim();
     if (r.code !== 0 || !text) {

@@ -22,7 +22,13 @@ def main() -> None:
     from faster_whisper import WhisperModel
 
     model_name = os.environ.get("MUSETUBE_WHISPER_MODEL", "small")
-    model = WhisperModel(model_name, device="cpu", compute_type="int8")
+    # Thin server CPU: cap ctranslate2 threads (queue work is also niced).
+    try:
+        cpu_threads = max(1, int(os.environ.get("MUSETUBE_WHISPER_THREADS", "2")))
+    except ValueError:
+        cpu_threads = 2
+    model = WhisperModel(model_name, device="cpu", compute_type="int8",
+                         cpu_threads=cpu_threads, num_workers=1)
     segments, _info = model.transcribe(audio, language="ja", vad_filter=True)
     cues = []
     for seg in segments:
