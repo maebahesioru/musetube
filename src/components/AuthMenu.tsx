@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { logout, setToken, useAuth } from "@/lib/authClient";
 import { Avatar } from "./VideoCard";
@@ -14,6 +15,12 @@ function LoginModal({ onClose }: { onClose: () => void }) {
   const [token, setTokenInput] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prevOverflow; };
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,10 +38,10 @@ function LoginModal({ onClose }: { onClose: () => void }) {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="トークンでログイン">
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-label="トークンでログイン">
       <div className="absolute inset-0 bg-black/70" onClick={onClose} />
-      <div className="relative w-full max-w-md rounded-t-2xl bg-neutral-900 p-5 shadow-2xl ring-1 ring-white/10 sm:rounded-2xl">
+      <div className="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-neutral-900 p-5 shadow-2xl ring-1 ring-white/10 sm:max-h-[calc(100dvh-3rem)]">
         <div className="flex items-center gap-2">
           <span className="text-rose-500"><IconKey size={20} /></span>
           <h2 className="flex-1 font-bold">トークンでログイン</h2>
@@ -62,7 +69,8 @@ function LoginModal({ onClose }: { onClose: () => void }) {
           <TokenIssueButton variant="ghost" label="参加プロンプトを見る" />
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
