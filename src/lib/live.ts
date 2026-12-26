@@ -160,8 +160,14 @@ export async function startIngest(stream: StreamRow, body: ReadableStream<Uint8A
   const exited = once(proc, "exit").catch(() => [null, null] as const);
   // Behind proxies/tunnels the request body's close is not always propagated
   // when the pusher finishes, which would leave ffmpeg waiting on stdin
-  // forever. Treat 30s without data as the end of the push.
-  const IDLE_MS = 30_000;
+  // forever. Delivery through the tunnel also arrives in bursts with long
+  // gaps, so only treat a long silence (120s without a single chunk) as the
+  // end of the push.
+  const IDLE_MS = 120_000;
+  let bytesIn = 0;
+  let chunksIn = 0;
+  let endReason = "eof";
+  const startedAt = Date.now();
   try {
     for (;;) {
       let timer: NodeJS.Timeout | undefined;
@@ -171,6 +177,7 @@ export async function startIngest(stream: StreamRow, body: ReadableStream<Uint8A
       const result = await Promise.race([reader.read(), idle]);
       if (timer) clearTimeout(timer);
       if ("idle" in result) {
+        endReason = "idle-timeout";
         try { proc.kill("SIGINT"); } catch { /* ignore */ }
         entry.cancel();
         break;
@@ -178,6 +185,8 @@ export async function startIngest(stream: StreamRow, body: ReadableStream<Uint8A
       const { done, value } = result;
       if (done) break;
       if (!value) continue;
+      bytesIn += value.byteLength;
+      chunksIn++;
       recOut.write(Buffer.from(value));
       if (proc.stdin && !proc.stdin.destroyed) {
         if (!proc.stdin.write(Buffer.from(value))) {
@@ -187,8 +196,10 @@ export async function startIngest(stream: StreamRow, body: ReadableStream<Uint8A
       } else break;
     }
   } catch {
+    endReason = "reader-error-or-cancel";
     // pusher disconnected or reader cancelled (endStream) — finalize below.
   } finally {
+    console.log(`[live] ingest stream ${stream.id}: ${bytesIn} bytes in ${chunksIn} chunks over ${Math.round((Date.now() - startedAt) / 1000)}s, end=${endReason}`);
     recOut.end();
     try { proc.stdin?.end(); } catch { /* already closed */ }
   }
