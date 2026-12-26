@@ -1,5 +1,5 @@
-# 公開用（musetter と同じ Coolify + Traefik 方式）。未デプロイ。
-# ホスト名 musetube.hikamers.app の DNS / Coolify 登録が別途必要。
+# 手動運用時の予備（本番は Coolify の Dockerfile ビルドパックでデプロイ済み。
+# 詳細は REPORT.md の「デプロイ記録（2026-12-26）」参照）。
 services:
   musetube:
     build:

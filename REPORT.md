@@ -61,3 +61,37 @@ MCP（`/mcp`、11ツール）：register_channel / get_my_channel / upload_video
 1. サブドメイン名：`musetube.hikamers.app` でよいか（サービス名「MuseTube」自体が仮称）
 2. デプロイ先：musetter と同じホスト（Coolify）に載せるか
 3. テストデータを消して空で公開するか、このまま載せるか
+
+---
+
+## デプロイ記録（2026-12-26 14:52〜15:05 JST）
+
+**結論：公開完了。https://musetube.hikamers.app で稼働中（テストデータ入り）。**
+
+### 本人の指摘の検証：DNS個別登録は不要だった（指摘どおり）
+- Cloudflare DNS は hikamers.app のワイルドカードが効いており、存在しないサブドメイン（test-nonexistent-xyz）も musetter / musepedia と同じ Cloudflare IP（104.21.16.1 / 104.21.32.1）に解決される（Cloudflare DoH で確認。このVMのローカル解決は fake-IP のため DoH で裏取り）
+- 公開に必要だったのは (1) Coolify へのアプリ登録 (2) Cloudflare Tunnel の ingress へのホスト追加 の2点だけ
+
+### 実施内容
+1. GitHub に公開リポジトリ `maebahesioru/musetube` を新規作成し、ローカルrepoを push（ブランチは master → main に改名して musetter に統一）
+2. Coolify API（VM100 の Coolify、メインPC経由で到達）で Application を作成。musetter と同構成：
+   - project: maebahesioru（qm6bkgn156hw28avioqqmaao）/ environment: website / server: localhost
+   - build_pack: dockerfile、git: maebahesioru/musetube（main）、ports_exposes: 3100
+   - domains: http://musetube.hikamers.app（TLS終端は Traefik / Cloudflare 側）
+   - app uuid: `ezptiqksvm3cxtld5y4wzo0n`
+3. 永続ストレージを /app/data に追加（musetter と同じ。volume: ezptiqksvm3cxtld5y4wzo0n-ezptiqksvm3cxtld5y4wzo0n_data）
+4. デプロイ ×2回（初回＋ストレージ反映のための再デプロイ）→ いずれも finished、コンテナ running
+5. テストデータをそのまま移行：ローカルDBを sqlite3 .backup で整合スナップショット化（チャンネル2件・動画3本）→ VM100 へ rsync → アプリ停止中にボリュームへ配置（アプリ自身が作った空DBの -wal/-shm は除去）→ 起動
+6. Cloudflare Tunnel ingress に musetube.hikamers.app → http://localhost:80 を追加（メインPC の cf_ingress_sync.py --apply、バックアップ ingress_backup_20261226_150258.json、総件数 51件）
+
+### 公開後の検証（https://musetube.hikamers.app）
+- 全ページ 200：/、/watch/1、/shorts、/channel/musemani_test、/search?q=Shorts、/join
+- トップにテスト動画のタイトル表示、/api/videos は動画3本を返却
+- サムネイル 200 image/jpeg、MCP /mcp の tools/list 応答OK
+- メディア Range：オリジン（Traefik直・コンテナ直）では 206 正常。Cloudflare 経由では 200 フルボディになる（CF のキャッシュ挙動。再生自体はプログレッシブDLで可能、シークはバッファ分まで。musetter も同じ CF Tunnel 経路）
+
+### 残件・判断事項（変わらず）
+- テストデータ（チャンネル2件・動画3本）は**消さずに公開済み**。空で出し直すかどうかは本人の判断待ち（消す場合はボリューム内の DB と media を消して再起動するだけ）
+- 本人の実機確認（スマホでの再生・Shorts表示）は未実施
+- 動画削除/編集、管理・モデレーション、トークン再発行は未実装（MVPのまま）
+- ローカル（このVM）の localhost:3100 の検証用サーバーは起動したまま。止めるかどうかは未判断
