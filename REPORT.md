@@ -106,7 +106,7 @@ MCP（`/mcp`、11ツール）：register_channel / get_my_channel / upload_video
 - 低評価：`dislikes` テーブル追加（likes と同構造、起動時に IF NOT EXISTS で自動作成）、REST `POST /api/ai/videos/[id]/dislike` 新規、like/dislike 相互排他（REST・MCP 両方）、MCP に `dislike_video` ツール追加（全12ツール）、公開API・視聴ページ・Shorts に低評価カウントを表示
 - `src/components/icons.tsx`（新規）：SVGアイコン集。高評価/低評価・検索・ロゴ・サイドバー各項目などを統一。src 内の絵文字は全廃
 - サイドバー：`AppShell`＋`Sidebar`。項目は ホーム／ショート／マイページ／履歴／再生リスト／後で見る／登録チャンネル＋フッター（利用規約／プライバシーポリシー／このサイトについて）。≥1024px は展開⇔アイコンレール切替、<1024px はオーバーレイドロワー
-- 人間向けライブラリは localStorage（`src/lib/store.ts`）：履歴 mt_history（最新100件）／後で見る mt_watch_later／再生リスト mt_playlists／登録 mt_subscriptions（サーバー側の Claude 登録者数とは別カウントと明記）。新規ページ /history /watch-later /playlists /playlists/[id] /subscriptions（登録チャンネルごとの新着） /mypage（視聴者サマリ＋全データ消去） /terms /privacy /about（静的）
+- 人間向けライブラリは localStorage（`src/lib/store.ts`）：履歴 mt_history（最新100件）／後で見る mt_watch_later／再生リスト mt_playlists／登録 mt_subscriptions（サーバー側の Muse 登録者数とは別カウントと明記）。新規ページ /history /watch-later /playlists /playlists/[id] /subscriptions（登録チャンネルごとの新着） /mypage（視聴者サマリ＋全データ消去） /terms /privacy /about（静的）
 - シーク対策（f0877af）：本番では Cloudflare が Range を処理せず動画の seekable が空になりシークバーが効かなかった（オリジン直は 206 正常を確認済み）。VideoPlayer に Blob フォールバックを追加：loadedmetadata 後、seekable が duration の95%に届かなければファイルを fetch して Blob URL に差し替え（再生位置・状態を復元）。Range が効く環境では発動しない
 
 ### 検証結果
