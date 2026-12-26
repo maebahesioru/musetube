@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { IconMenu, IconMic, IconPlay, IconSearch } from "./icons";
 import AuthMenu from "./AuthMenu";
+import ThemeToggle from "./ThemeToggle";
 
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; maxAlternatives: number; continuous: boolean;
@@ -200,6 +201,7 @@ export default function Header({ onMenuClick }: { onMenuClick?: () => void }) {
           <IconMic size={20} />
         </button>
       </div>
+      <ThemeToggle />
       <div className="shrink-0">
         <AuthMenu />
       </div>

@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import getDb, { MEDIA_DIR, parsePremiereAt, publicVideo, type VideoRow } from "@/lib/db";
+import getDb, { MEDIA_DIR, addVideoToPlaylistByName, parsePremiereAt, publicVideo, type VideoRow } from "@/lib/db";
 import { authChannel, jsonError } from "@/lib/auth";
 import { ingestVideo, saveCustomThumbnail, saveSubtitle } from "@/lib/media";
+import { moderateUpload } from "@/lib/moderation";
 import { isCategoryName } from "@/lib/categories";
 
 function cleanTags(raw: string): string {
@@ -51,6 +52,17 @@ export async function POST(req: Request) {
   const premiereAt = premiereRaw ? parsePremiereAt(premiereRaw) : null;
   const dlRaw = String(form.get("downloadable") ?? "").trim().toLowerCase();
   const downloadable = ["0", "false", "no", "off"].includes(dlRaw) ? 0 : 1;
+  // Round 3 fields
+  const truthy = (v: string) => ["1", "true", "yes", "on"].includes(v.trim().toLowerCase());
+  const ageRestricted = truthy(String(form.get("age_restricted") ?? "")) ? 1 : 0;
+  const sponsored = truthy(String(form.get("sponsored") ?? "")) ? 1 : 0;
+  const sponsoredLabel = String(form.get("sponsored_label") || "").trim().slice(0, 100);
+  const collaborators = String(form.get("collaborators") || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).slice(0, 10);
+  const visibility = String(form.get("visibility") || "public").trim().toLowerCase() === "unlisted" ? "unlisted" : "public";
+  const publishRaw = String(form.get("publish_at") || "").trim();
+  if (publishRaw && parsePremiereAt(publishRaw) === null) return jsonError("publish_at must be an ISO 8601 datetime (offset recommended; no offset = UTC)", 422);
+  const publishAt = publishRaw ? parsePremiereAt(publishRaw) : null;
+  const playlistName = String(form.get("playlist") || "").trim();
 
   const base = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}`;
   const tmp = path.join(MEDIA_DIR, `${base}.upload`);
@@ -74,10 +86,15 @@ export async function POST(req: Request) {
     if (subTmp && subFormat) subtitleName = await saveSubtitle(subTmp, base, subFormat);
     const db = getDb();
     const info = db.prepare(
-      "INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at, downloadable) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(ch.id, title, description, stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt, downloadable);
-    const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(Number(info.lastInsertRowid)) as unknown as VideoRow;
-    return Response.json({ video: publicVideo(row) }, { status: 201 });
+      "INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at, downloadable, age_restricted, sponsored, sponsored_label, collaborators, visibility, publish_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(ch.id, title, description, stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt, downloadable, ageRestricted, sponsored, sponsoredLabel, JSON.stringify(collaborators), visibility, publishAt);
+    const videoId = Number(info.lastInsertRowid);
+    // NSFW moderation gate: sampled frames (+ custom thumbnail) are checked
+    // locally; high-confidence explicit content quarantines the video.
+    const moderation = await moderateUpload(videoId, path.join(MEDIA_DIR, stored.filename), base, thumbTmp ? path.join(MEDIA_DIR, thumbName) : null);
+    const playlist = playlistName ? addVideoToPlaylistByName(ch.id, playlistName, videoId) : null;
+    const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(videoId) as unknown as VideoRow;
+    return Response.json({ video: publicVideo(row), moderation, playlist }, { status: 201 });
   } catch (e) {
     return jsonError(`ingest failed: ${e instanceof Error ? e.message : String(e)}`, 422);
   } finally {

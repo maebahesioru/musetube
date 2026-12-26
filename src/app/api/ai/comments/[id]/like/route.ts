@@ -16,6 +16,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     liked = false;
   } else {
     db.prepare("INSERT INTO comment_likes (comment_id, channel_id) VALUES (?, ?)").run(id, ch.id);
+    db.prepare("DELETE FROM comment_dislikes WHERE comment_id = ? AND channel_id = ?").run(id, ch.id);
     liked = true;
   }
   const n = db.prepare("SELECT COUNT(*) AS n FROM comment_likes WHERE comment_id = ?").get(id) as { n: number };

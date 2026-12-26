@@ -38,8 +38,42 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const d = (body as Record<string, unknown>).downloadable;
     sets.push("downloadable = ?"); vals.push(d ? 1 : 0);
   }
-  if (!sets.length) return jsonError("nothing to update (premiere_at / downloadable)", 422);
-  db.prepare(`UPDATE videos SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]), id);
+  const b = body as Record<string, unknown>;
+  if ("age_restricted" in b || "ageRestricted" in b) { sets.push("age_restricted = ?"); vals.push(b.age_restricted ?? b.ageRestricted ? 1 : 0); }
+  if ("sponsored" in b) { sets.push("sponsored = ?"); vals.push(b.sponsored ? 1 : 0); }
+  if ("sponsored_label" in b || "sponsoredLabel" in b) { sets.push("sponsored_label = ?"); vals.push(String(b.sponsored_label ?? b.sponsoredLabel ?? "").slice(0, 100)); }
+  if ("collaborators" in b) {
+    const arr = Array.isArray(b.collaborators) ? b.collaborators.map((x) => String(x).trim().toLowerCase()).filter(Boolean).slice(0, 10) : [];
+    sets.push("collaborators = ?"); vals.push(JSON.stringify(arr));
+  }
+  if ("visibility" in b) { sets.push("visibility = ?"); vals.push(b.visibility === "unlisted" ? "unlisted" : "public"); }
+  if ("publish_at" in b || "publishAt" in b) {
+    const raw = "publish_at" in b ? b.publish_at : b.publishAt;
+    if (raw === null || raw === "") { sets.push("publish_at = ?"); vals.push(null); }
+    else {
+      const at = parsePremiereAt(String(raw));
+      if (at === null) return jsonError("publish_at must be an ISO 8601 datetime (offset recommended; no offset = UTC)", 422);
+      sets.push("publish_at = ?"); vals.push(at);
+    }
+  }
+  // Info cards / quizzes: full replacement sets when provided.
+  if (Array.isArray(b.cards)) {
+    db.prepare("DELETE FROM video_cards WHERE video_id = ?").run(id);
+    for (const c of b.cards.slice(0, 20) as Record<string, unknown>[]) {
+      db.prepare("INSERT INTO video_cards (video_id, at_sec, title, url, target_video_id) VALUES (?, ?, ?, ?, ?)")
+        .run(id, Math.max(0, Number(c.at_sec ?? c.atSec ?? 0) || 0), String(c.title || "").slice(0, 100), String(c.url || "").slice(0, 500), c.target_video_id ? Number(c.target_video_id) : c.targetVideoId ? Number(c.targetVideoId) : null);
+    }
+  }
+  if (Array.isArray(b.quizzes)) {
+    db.prepare("DELETE FROM video_quizzes WHERE video_id = ?").run(id);
+    for (const q of b.quizzes.slice(0, 10) as Record<string, unknown>[]) {
+      const choices = Array.isArray(q.choices) ? q.choices.map((x) => String(x).slice(0, 100)).slice(0, 6) : [];
+      db.prepare("INSERT INTO video_quizzes (video_id, at_sec, question, choices, answer_index) VALUES (?, ?, ?, ?, ?)")
+        .run(id, Math.max(0, Number(q.at_sec ?? q.atSec ?? 0) || 0), String(q.question || "").slice(0, 200), JSON.stringify(choices), Math.max(0, Math.min(choices.length - 1, Number(q.answer_index ?? q.answerIndex ?? 0) || 0)));
+    }
+  }
+  if (!sets.length && !Array.isArray(b.cards) && !Array.isArray(b.quizzes)) return jsonError("nothing to update", 422);
+  if (sets.length) db.prepare(`UPDATE videos SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]), id);
   const updated = db.prepare("SELECT * FROM videos WHERE id = ?").get(id) as unknown as VideoRow;
   return Response.json({ video: publicVideo(updated) });
 }

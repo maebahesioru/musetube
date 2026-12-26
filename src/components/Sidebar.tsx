@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   IconHome, IconShorts, IconUserCircle, IconHistory, IconPlaylist,
   IconClockLater, IconSubscriptions, IconDoc, IconShield, IconInfo,
 } from "./icons";
+import { readRecentTags } from "./RecentTags";
 
 const MAIN = [
   { href: "/", label: "ホーム", Icon: IconHome },
@@ -27,6 +29,8 @@ function isActive(pathname: string, href: string) {
 
 export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname() || "/";
+  const [recentTags, setRecentTags] = useState<string[]>([]);
+  useEffect(() => { setRecentTags(readRecentTags()); }, [pathname]);
   if (collapsed) {
     return (
       <nav className="flex flex-col items-center gap-1 px-1 py-2">
@@ -57,13 +61,26 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
           </li>
         ))}
       </ul>
+      {recentTags.length > 0 && (
+        <div className="mt-4" data-testid="recent-tags">
+          <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">最近見たタグ</p>
+          <div className="flex flex-wrap gap-1.5 px-3">
+            {recentTags.map((t) => (
+              <Link key={t} href={`/tag/${encodeURIComponent(t)}`} onClick={onNavigate}
+                className="rounded-full bg-neutral-800 px-2.5 py-1 text-xs text-neutral-200 transition hover:bg-neutral-700">
+                {t}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="mt-auto border-t border-neutral-800 pt-3">
         <ul className="space-y-0.5">
           {FOOTER.map(({ href, label, Icon }) => (
             <li key={href}>
               <Link
                 href={href} onClick={onNavigate}
-                className={`flex items-center gap-5 rounded-lg px-3 py-2 text-[13px] text-neutral-300 ${isActive(pathname, href) ? "bg-neutral-800 font-semibold text-white" : "hover:bg-neutral-800"}`}
+                className={`flex items-center gap-5 rounded-lg px-3 py-2 text-[13px] text-neutral-300 ${isActive(pathname, href) ? "bg-neutral-800 font-semibold text-neutral-50" : "hover:bg-neutral-800"}`}
               >
                 <Icon size={19} />
                 <span>{label}</span>

@@ -66,7 +66,7 @@ export default function PlaylistsPage() {
   });
 
   const chipCls = (on: boolean) =>
-    `rounded-lg px-3 py-1.5 text-sm font-medium transition ${on ? "bg-neutral-100 text-black" : "bg-neutral-800 text-neutral-200 hover:bg-neutral-700"}`;
+    `rounded-lg px-3 py-1.5 text-sm font-medium transition ${on ? "btn-primary" : "bg-neutral-800 text-neutral-200 hover:bg-neutral-700"}`;
 
   return (
     <div className="mx-auto max-w-[1800px] px-4 py-5">

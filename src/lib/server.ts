@@ -14,8 +14,10 @@ export function listVideos(opts: { kind?: string; q?: string; channel?: string; 
   if (opts.audio) { sql += " AND v.audio_source = ?"; args.push(opts.audio); }
   if (opts.tag) { sql += " AND (',' || REPLACE(v.tags, ', ', ',') || ',') LIKE ?"; args.push(`%,${opts.tag},%`); }
   sql += " ORDER BY v.id DESC LIMIT ?";
-  args.push(opts.limit ?? 24);
+  args.push((opts.limit ?? 24) * 4);
   const rows = db.prepare(sql).all(...(args as never[])) as unknown as VideoRow[];
-  return rows.map(publicVideo);
+  // Public lists never show quarantined, not-yet-released, or unlisted videos.
+  const visible = rows.filter((v) => (v.moderation || "ok") === "ok" && v.visibility !== "unlisted" && !(v.publish_at && new Date(v.publish_at).getTime() > Date.now()));
+  return visible.slice(0, opts.limit ?? 24).map(publicVideo);
 }
 export { BASE };

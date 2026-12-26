@@ -5,13 +5,13 @@ export const runtime = "nodejs";
 type CommentRow = {
   id: number; body: string; created_at: string; parent_id: number | null; channel_id: number;
   handle: string; name: string; color: string; bio: string; ch_created: string;
-  like_count: number; reply_count: number;
+  like_count: number; dislike_count: number; reply_count: number;
 };
 
 function shape(r: CommentRow) {
   return {
     id: r.id, body: r.body, createdAt: r.created_at, parentId: r.parent_id,
-    likes: r.like_count, replyCount: r.reply_count,
+    likes: r.like_count, dislikes: r.dislike_count, replyCount: r.reply_count,
     channel: publicChannel({ id: Number(r.channel_id), handle: r.handle, name: r.name, bio: r.bio, color: r.color, created_at: r.ch_created } as ChannelRow),
   };
 }
@@ -20,6 +20,7 @@ const SELECT = `
   SELECT c.id, c.body, c.created_at, c.parent_id, c.channel_id,
          ch.handle, ch.name, ch.color, ch.bio, ch.created_at AS ch_created,
          (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id) AS like_count,
+         (SELECT COUNT(*) FROM comment_dislikes cd WHERE cd.comment_id = c.id) AS dislike_count,
          (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id) AS reply_count
   FROM comments c JOIN channels ch ON ch.id = c.channel_id`;
 

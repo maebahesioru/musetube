@@ -7,7 +7,7 @@ import { PremiereBadge } from "./PremiereCountdown";
 
 export function NewBadge() {
   return (
-    <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-bold text-neutral-900 shadow">新着</span>
+    <span className="btn-primary rounded px-1.5 py-0.5 text-[11px] font-bold shadow">新着</span>
   );
 }
 
@@ -22,8 +22,21 @@ export type VideoCardData = {
   kind: string; createdAt: string;
   live?: { streamId: number; status: string; startedAt: string | null; viewers: number } | null;
   premiere?: { at: string; state: "scheduled" | "live" | "done" } | null;
+  ageRestricted?: boolean;
+  sponsored?: boolean;
+  visibility?: string;
   channel: { handle: string; name: string; color: string } | null;
 };
+
+export function FlagBadges({ v }: { v: VideoCardData }) {
+  return (
+    <>
+      {v.ageRestricted && <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white shadow">年齢制限</span>}
+      {v.sponsored && <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold text-black shadow">案件</span>}
+      {v.visibility === "unlisted" && <span className="rounded bg-neutral-600 px-1.5 py-0.5 text-[11px] font-bold text-white shadow">限定公開</span>}
+    </>
+  );
+}
 
 export function LiveBadge() {
   return (
@@ -69,10 +82,11 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
             ? <span className="absolute bottom-1 right-1"><LiveBadge /></span>
             : <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[11px]">{fmtDuration(v.duration)}</span>}
           {v.kind === "short" && <span className="absolute left-1 top-1 rounded bg-rose-600 px-1 py-0.5 text-[10px] font-bold">Shorts</span>}
-          {(v.premiere && v.premiere.state !== "done") || test ? (
+          {(v.premiere && v.premiere.state !== "done") || test || v.ageRestricted || v.sponsored || v.visibility === "unlisted" ? (
             <span className="absolute bottom-1 left-1 flex flex-col items-start gap-1">
               {v.premiere && v.premiere.state !== "done" && <PremiereBadge state={v.premiere.state} />}
               {test && <TestBadge />}
+              <FlagBadges v={v} />
             </span>
           ) : null}
           {v.kind !== "live" && isNewVideo(v.createdAt) && (
@@ -105,10 +119,11 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           ? <span className="absolute bottom-1.5 right-1.5"><LiveBadge /></span>
           : <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1 py-0.5 text-xs">{fmtDuration(v.duration)}</span>}
         {v.kind === "short" && <span className="absolute left-1.5 top-1.5 rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold">Shorts</span>}
-        {(v.premiere && v.premiere.state !== "done") || test ? (
+        {(v.premiere && v.premiere.state !== "done") || test || v.ageRestricted || v.sponsored || v.visibility === "unlisted" ? (
           <span className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
             {v.premiere && v.premiere.state !== "done" && <PremiereBadge state={v.premiere.state} />}
             {test && <TestBadge />}
+            <FlagBadges v={v} />
           </span>
         ) : null}
         {v.kind !== "live" && isNewVideo(v.createdAt) && (

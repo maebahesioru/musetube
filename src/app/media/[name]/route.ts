@@ -11,13 +11,20 @@ const TYPES: Record<string, string> = {
 
 export async function GET(req: Request, { params }: { params: Promise<{ name: string }> }) {
   const name = path.basename((await params).name);
-  // Premiere gate: video files stay unplayable until the premiere start time.
+  // Premiere / schedule / moderation gates: video files stay unplayable
+  // until their release time, and quarantined files are never served.
   if (/\.(mp4|webm)$/i.test(name)) {
     try {
       const db = getDb();
-      const row = db.prepare("SELECT premiere_at FROM videos WHERE filename = ? OR filename_low = ?").get(name, name) as { premiere_at: string | null } | undefined;
+      const row = db.prepare("SELECT premiere_at, publish_at, moderation FROM videos WHERE filename = ? OR filename_low = ?").get(name, name) as { premiere_at: string | null; publish_at: string | null; moderation: string } | undefined;
+      if (row && (row.moderation || "ok") !== "ok") {
+        return new Response("video unavailable", { status: 403 });
+      }
       if (row?.premiere_at && new Date(row.premiere_at).getTime() > Date.now()) {
         return new Response("premiere not started yet", { status: 403 });
+      }
+      if (row?.publish_at && new Date(row.publish_at).getTime() > Date.now()) {
+        return new Response("not published yet", { status: 403 });
       }
     } catch { /* gate is best-effort; fall through to normal serving */ }
   }

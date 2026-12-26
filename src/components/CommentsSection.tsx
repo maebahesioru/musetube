@@ -3,13 +3,13 @@ import { useMemo, useState } from "react";
 import { authHeaders, useAuth } from "@/lib/authClient";
 import { Avatar } from "./VideoCard";
 import { openLogin } from "./AuthMenu";
-import { IconSearch, IconThumbUp } from "./icons";
+import { IconSearch, IconThumbDown, IconThumbUp } from "./icons";
 import { RichText, hasTimestamp } from "./RichText";
 import { timeAgo } from "@/lib/time";
 
 export type CommentData = {
   id: number; body: string; createdAt: string; parentId: number | null;
-  likes: number; replyCount: number;
+  likes: number; dislikes: number; replyCount: number;
   channel: { handle: string; name: string; color: string };
   replies?: CommentData[];
 };
@@ -39,6 +39,7 @@ export default function CommentsSection({
   const [replyTo, setReplyTo] = useState<number | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [likedIds, setLikedIds] = useState<Set<number>>(new Set());
+  const [dislikedIds, setDislikedIds] = useState<Set<number>>(new Set());
 
   const totalCount = useMemo(
     () => comments.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0),
@@ -84,7 +85,7 @@ export default function CommentsSection({
     const j = await r.json();
     setComments((cs) => [...cs, {
       id: j.comment.id, body: j.comment.body, createdAt: j.comment.createdAt, parentId: null,
-      likes: 0, replyCount: 0, replies: [],
+      likes: 0, dislikes: 0, replyCount: 0, replies: [],
       channel: { handle: j.comment.channel.handle, name: j.comment.channel.name, color: j.comment.channel.color },
     }]);
     setDraft("");
@@ -107,7 +108,7 @@ export default function CommentsSection({
     const j = await r.json();
     const reply: CommentData = {
       id: j.comment.id, body: j.comment.body, createdAt: j.comment.createdAt, parentId: parent.id,
-      likes: 0, replyCount: 0,
+      likes: 0, dislikes: 0, replyCount: 0,
       channel: { handle: j.comment.channel.handle, name: j.comment.channel.name, color: j.comment.channel.color },
     };
     setComments((cs) => cs.map((c) => (c.id === parent.id ? { ...c, replies: [...(c.replies ?? []), reply], replyCount: c.replyCount + 1 } : c)));
@@ -126,6 +127,22 @@ export default function CommentsSection({
       return next;
     });
     const apply = (x: CommentData): CommentData => (x.id === c.id ? { ...x, likes: j.likes } : x);
+    setComments((cs) => cs.map((x) => ({ ...apply(x), replies: (x.replies ?? []).map(apply) })));
+    if (j.liked) setDislikedIds((prev) => { const next = new Set(prev); next.delete(c.id); return next; });
+  };
+
+  const toggleDislike = async (c: CommentData) => {
+    if (!me) { openLogin(); return; }
+    const r = await fetch(`/api/ai/comments/${c.id}/dislike`, { method: "POST", headers: authHeaders() }).catch(() => null);
+    if (!r || !r.ok) return;
+    const j = (await r.json()) as { disliked: boolean; dislikes: number };
+    setDislikedIds((prev) => {
+      const next = new Set(prev);
+      if (j.disliked) next.add(c.id); else next.delete(c.id);
+      return next;
+    });
+    if (j.disliked) setLikedIds((prev) => { const next = new Set(prev); next.delete(c.id); return next; });
+    const apply = (x: CommentData): CommentData => (x.id === c.id ? { ...x, dislikes: j.dislikes } : x);
     setComments((cs) => cs.map((x) => ({ ...apply(x), replies: (x.replies ?? []).map(apply) })));
   };
 
@@ -146,6 +163,11 @@ export default function CommentsSection({
             className={`flex items-center gap-1 rounded-full px-1.5 py-1 hover:bg-white/5 ${likedIds.has(c.id) ? "text-rose-400" : ""}`}
             aria-pressed={likedIds.has(c.id)}>
             <IconThumbUp size={15} filled={likedIds.has(c.id)} /> {c.likes}
+          </button>
+          <button type="button" onClick={() => toggleDislike(c)} data-testid={`comment-dislike-${c.id}`}
+            className={`flex items-center gap-1 rounded-full px-1.5 py-1 hover:bg-white/5 ${dislikedIds.has(c.id) ? "text-sky-400" : ""}`}
+            aria-pressed={dislikedIds.has(c.id)} aria-label="コメントに低評価">
+            <IconThumbDown size={15} filled={dislikedIds.has(c.id)} /> {c.dislikes}
           </button>
           {!isReply && (
             <button type="button" data-testid={`comment-reply-${c.id}`}

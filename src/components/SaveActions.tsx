@@ -29,7 +29,7 @@ export default function SaveActions({ videoId }: { videoId: number }) {
       <button
         type="button"
         onClick={() => toggleWatchLater(videoId)}
-        className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition ${later ? "bg-neutral-100 font-semibold text-black" : "bg-neutral-800 hover:bg-neutral-700"}`}
+        className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition ${later ? "btn-primary font-semibold" : "bg-neutral-800 hover:bg-neutral-700"}`}
         aria-pressed={later}
       >
         {later ? <IconCheck size={18} /> : <IconClockLater size={18} />} 後で見る

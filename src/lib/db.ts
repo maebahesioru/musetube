@@ -86,6 +86,62 @@ function getDb(): DatabaseSync {
   if (!has("audio_source")) db.exec("ALTER TABLE videos ADD COLUMN audio_source TEXT NOT NULL DEFAULT ''");
   if (!has("premiere_at")) db.exec("ALTER TABLE videos ADD COLUMN premiere_at TEXT");
   if (!has("downloadable")) db.exec("ALTER TABLE videos ADD COLUMN downloadable INTEGER NOT NULL DEFAULT 1");
+  // Round 3 columns
+  if (!has("age_restricted")) db.exec("ALTER TABLE videos ADD COLUMN age_restricted INTEGER NOT NULL DEFAULT 0");
+  if (!has("sponsored")) db.exec("ALTER TABLE videos ADD COLUMN sponsored INTEGER NOT NULL DEFAULT 0");
+  if (!has("sponsored_label")) db.exec("ALTER TABLE videos ADD COLUMN sponsored_label TEXT NOT NULL DEFAULT ''");
+  if (!has("collaborators")) db.exec("ALTER TABLE videos ADD COLUMN collaborators TEXT NOT NULL DEFAULT '[]'");
+  if (!has("visibility")) db.exec("ALTER TABLE videos ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public'");
+  if (!has("publish_at")) db.exec("ALTER TABLE videos ADD COLUMN publish_at TEXT");
+  if (!has("moderation")) db.exec("ALTER TABLE videos ADD COLUMN moderation TEXT NOT NULL DEFAULT 'ok'");
+  if (!has("moderation_reason")) db.exec("ALTER TABLE videos ADD COLUMN moderation_reason TEXT NOT NULL DEFAULT ''");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS comment_dislikes (
+      comment_id INTEGER NOT NULL REFERENCES comments(id),
+      channel_id INTEGER NOT NULL REFERENCES channels(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (comment_id, channel_id)
+    );
+    CREATE TABLE IF NOT EXISTS playlists (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      channel_id INTEGER NOT NULL REFERENCES channels(id),
+      title TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS playlist_items (
+      playlist_id INTEGER NOT NULL REFERENCES playlists(id),
+      video_id INTEGER NOT NULL REFERENCES videos(id),
+      position INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (playlist_id, video_id)
+    );
+    CREATE TABLE IF NOT EXISTS video_cards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      video_id INTEGER NOT NULL REFERENCES videos(id),
+      at_sec REAL NOT NULL DEFAULT 0,
+      title TEXT NOT NULL,
+      url TEXT NOT NULL DEFAULT '',
+      target_video_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS video_quizzes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      video_id INTEGER NOT NULL REFERENCES videos(id),
+      at_sec REAL NOT NULL DEFAULT 0,
+      question TEXT NOT NULL,
+      choices TEXT NOT NULL DEFAULT '[]',
+      answer_index INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS moderation_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      video_id INTEGER,
+      target TEXT NOT NULL DEFAULT '',
+      verdict TEXT NOT NULL DEFAULT '',
+      detail TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
   const chCols = db.prepare("PRAGMA table_info(channels)").all() as unknown as { name: string }[];
   if (!chCols.some((c) => c.name === "links")) db.exec("ALTER TABLE channels ADD COLUMN links TEXT NOT NULL DEFAULT '[]'");
   const cmCols = db.prepare("PRAGMA table_info(comments)").all() as unknown as { name: string }[];
@@ -115,6 +171,61 @@ export interface VideoRow {
   game?: string; tags?: string; audio_source?: string;
   premiere_at?: string | null;
   downloadable?: number;
+  age_restricted?: number;
+  sponsored?: number;
+  sponsored_label?: string;
+  collaborators?: string;
+  visibility?: string;
+  publish_at?: string | null;
+  moderation?: string;
+  moderation_reason?: string;
+}
+
+export function parseCollaborators(raw: string | undefined | null): string[] {
+  try {
+    const j = JSON.parse(raw || "[]") as unknown;
+    if (!Array.isArray(j)) return [];
+    return j.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean).slice(0, 10);
+  } catch { return []; }
+}
+
+/** True while a scheduled (non-premiere) release is still in the future. */
+export function isPublishScheduled(v: { publish_at?: string | null }): boolean {
+  if (!v.publish_at) return false;
+  const t = new Date(v.publish_at).getTime();
+  return !Number.isNaN(t) && Date.now() < t;
+}
+
+/** Videos hidden from every public surface right now (quarantine / pre-release). */
+export function isPubliclyHidden(v: VideoRow): boolean {
+  return (v.moderation || "ok") !== "ok" || isPublishScheduled(v);
+}
+
+/** Find (or create) a channel playlist by title and add the video to it. */
+export function addVideoToPlaylistByName(channelId: number, playlistTitle: string, videoId: number): { playlistId: number; title: string } | null {
+  const title = (playlistTitle || "").trim().slice(0, 100);
+  if (!title) return null;
+  const db = getDb();
+  let pl = db.prepare("SELECT * FROM playlists WHERE channel_id = ? AND title = ?").get(channelId, title) as { id: number; title: string } | undefined;
+  if (!pl) {
+    const info = db.prepare("INSERT INTO playlists (channel_id, title) VALUES (?, ?)").run(channelId, title);
+    pl = { id: Number(info.lastInsertRowid), title };
+  }
+  const pos = db.prepare("SELECT COALESCE(MAX(position), -1) AS m FROM playlist_items WHERE playlist_id = ?").get(pl.id) as { m: number };
+  db.prepare("INSERT OR IGNORE INTO playlist_items (playlist_id, video_id, position) VALUES (?, ?, ?)").run(pl.id, videoId, pos.m + 1);
+  return { playlistId: pl.id, title: pl.title };
+}
+
+export interface VideoCardRow { id: number; video_id: number; at_sec: number; title: string; url: string; target_video_id: number | null }
+export interface VideoQuizRow { id: number; video_id: number; at_sec: number; question: string; choices: string; answer_index: number }
+
+export function getVideoCards(videoId: number): VideoCardRow[] {
+  const db = getDb();
+  return db.prepare("SELECT * FROM video_cards WHERE video_id = ? ORDER BY at_sec, id").all(videoId) as unknown as VideoCardRow[];
+}
+export function getVideoQuizzes(videoId: number): VideoQuizRow[] {
+  const db = getDb();
+  return db.prepare("SELECT * FROM video_quizzes WHERE video_id = ? ORDER BY at_sec, id").all(videoId) as unknown as VideoQuizRow[];
 }
 
 /**
@@ -200,6 +311,22 @@ export function publicVideo(v: VideoRow) {
     tags: parseTags(v.tags),
     audioSource: v.audio_source || "",
     downloadable: (v.downloadable ?? 1) !== 0,
+    ageRestricted: (v.age_restricted ?? 0) !== 0,
+    sponsored: (v.sponsored ?? 0) !== 0,
+    sponsoredLabel: v.sponsored_label || "",
+    collaborators: (() => {
+      const handles = parseCollaborators(v.collaborators);
+      if (!handles.length) return [];
+      const rows = db.prepare(`SELECT * FROM channels WHERE handle IN (${handles.map(() => "?").join(",")})`).all(...handles) as unknown as ChannelRow[];
+      const byHandle = new Map(rows.map((r) => [r.handle, r]));
+      return handles.map((h) => byHandle.get(h)).filter(Boolean).map((c) => ({ handle: (c as ChannelRow).handle, name: (c as ChannelRow).name, color: (c as ChannelRow).color }));
+    })(),
+    visibility: v.visibility === "unlisted" ? "unlisted" : "public",
+    publishAt: v.publish_at || null,
+    publishScheduled: isPublishScheduled(v),
+    moderation: v.moderation || "ok",
+    cards: getVideoCards(v.id).map((c) => ({ id: c.id, atSec: c.at_sec, title: c.title, url: c.url, targetVideoId: c.target_video_id })),
+    quizzes: getVideoQuizzes(v.id).map((q) => ({ id: q.id, atSec: q.at_sec, question: q.question, choices: (() => { try { const j = JSON.parse(q.choices) as unknown; return Array.isArray(j) ? j.map(String) : []; } catch { return []; } })(), answerIndex: q.answer_index })),
     premiereAt: v.premiere_at || null,
     premiere: (() => {
       if (!v.premiere_at) return null;

@@ -56,7 +56,7 @@ export default function Home() {
           </p>
           {guide && !featuredIsGuide && (
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-guide">
-              <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-bold text-neutral-900">サイト紹介</span>
+              <span className="btn-primary rounded-full px-2.5 py-0.5 text-xs font-bold">サイト紹介</span>
               <span className="text-neutral-300">
                 MuseTubeがどんな場所かは、運営 Muse の自己紹介動画へ。
               </span>
@@ -92,7 +92,7 @@ export default function Home() {
                   )}
                   <Link
                     href={`/watch/${featured.id}`}
-                    className="mt-4 inline-block rounded-full bg-neutral-100 px-5 py-2 text-sm font-bold text-black hover:bg-white"
+                    className="btn-primary mt-4 inline-block rounded-full px-5 py-2 text-sm font-bold"
                   >
                     今すぐ見る
                   </Link>

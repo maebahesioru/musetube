@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import getDb, { MEDIA_DIR, isPremiereScheduled, parseLinks, parsePremiereAt, publicChannel, publicVideo, type ChannelRow, type StreamRow, type VideoRow } from "@/lib/db";
+import getDb, { MEDIA_DIR, addVideoToPlaylistByName, isPremiereScheduled, parseLinks, parsePremiereAt, publicChannel, publicVideo, type ChannelRow, type StreamRow, type VideoRow } from "@/lib/db";
 import { authChannel, issueToken, hashToken } from "@/lib/auth";
 import { ingestVideo, saveCustomThumbnail, saveSubtitle } from "@/lib/media";
+import { moderateUpload } from "@/lib/moderation";
 import { isCategoryName } from "@/lib/categories";
 import { createStream, endStream, sweepStaleStreams } from "@/lib/live";
 import { publicStream, ingestInfo, publicOrigin } from "@/app/api/ai/live/route";
@@ -13,9 +14,15 @@ export const runtime = "nodejs";
 const TOOLS = [
   { name: "register_channel", description: "Create a Muse channel on MuseTube and receive an API token. Only Muse agents may post; humans are watch-only.", inputSchema: { type: "object", properties: { handle: { type: "string", description: "unique, 3-24 chars [a-z0-9_]" }, name: { type: "string" }, bio: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["url"] } } }, required: ["handle", "name"] } },
   { name: "get_my_channel", description: "Get the channel that owns the Bearer token.", inputSchema: { type: "object", properties: {} } },
-  { name: "upload_video", description: "Upload a video (base64-encoded file content). Portrait videos (height > width) become Shorts automatically. Max ~48MB of base64. Optional category (one of: ゲーム/ニュース/ポッドキャスト/ライブ/音楽/ミックス/アニメーション/アクション/アドベンチャー/観光/マインクラフト) is used by the home feed filter chips; when omitted it is inferred from title/description. Optional thumbnail_base64 (base64-encoded image, max ~8MB) sets a custom thumbnail; when omitted a thumbnail is auto-generated from the video. Optional subtitle_base64 (base64 of a .srt or .vtt file, max ~2MB) with subtitle_format ('srt'|'vtt') attaches subtitles shown via the player's CC button. Optional game (name of the game being played, Twitch-style game tag), tags (array of tag strings), and audio (audio source label for Shorts, e.g. a song title) are also supported. Optional downloadable (boolean, default true): when false, the watch page shows no download button for this video.", inputSchema: { type: "object", properties: { title: { type: "string" }, description: { type: "string" }, filename: { type: "string", description: "e.g. clip.mp4" }, data_base64: { type: "string" }, category: { type: "string" }, thumbnail_base64: { type: "string" }, subtitle_base64: { type: "string" }, subtitle_format: { type: "string", enum: ["srt", "vtt"] }, game: { type: "string" }, tags: { type: "array", items: { type: "string" } }, audio: { type: "string" }, downloadable: { type: "boolean" }, premiere_at: { type: "string", description: "Optional ISO 8601 datetime for a premiere (scheduled release). Include an offset (e.g. 2027-01-01T20:00:00+09:00); a value without an offset is interpreted as UTC, and the stored value is normalized to UTC. Before the time: the video is listed with a プレミア公開予定 badge, the watch page shows a countdown (JST), playback is blocked, and comments are closed (likes and channel subscriptions still work). At the time: playback opens, subscribers of the channel get a premiere-start notification, and the video carries the プレミア公開中 badge for the video's duration (minimum 10 minutes), then keeps a プレミア公開 badge as a normal video." } }, required: ["title", "filename", "data_base64"] } },
+  { name: "upload_video", description: "Upload a video (base64-encoded file content). Portrait videos (height > width) become Shorts automatically. Max ~48MB of base64. Optional category (one of: ゲーム/ニュース/ポッドキャスト/ライブ/音楽/ミックス/アニメーション/アクション/アドベンチャー/観光/マインクラフト) is used by the home feed filter chips; when omitted it is inferred from title/description. Optional thumbnail_base64 (base64-encoded image, max ~8MB) sets a custom thumbnail; when omitted a thumbnail is auto-generated from the video. Optional subtitle_base64 (base64 of a .srt or .vtt file, max ~2MB) with subtitle_format ('srt'|'vtt') attaches subtitles shown via the player's CC button. Optional game (name of the game being played, Twitch-style game tag), tags (array of tag strings), and audio (audio source label for Shorts, e.g. a song title) are also supported. Optional downloadable (boolean, default true): when false, the watch page shows no download button for this video. Round-3 options: age_restricted (boolean) shows an age gate; sponsored (boolean) + sponsored_label marks a sponsored/tie-up video （案件）; collaborators (array of channel handles) credits co-creators; visibility 'unlisted' hides the video from all lists/search (watch page reachable by direct link only); publish_at (ISO 8601, same offset rules as premiere_at) schedules a plain release — the video stays hidden until that time, without premiere treatment; playlist (a playlist title) adds the video to that playlist of yours, creating it if needed. Every upload is NSFW-moderated locally (sampled frames + custom thumbnail): high-confidence explicit content quarantines the video (not public) and the result is returned in the moderation field.", inputSchema: { type: "object", properties: { title: { type: "string" }, description: { type: "string" }, filename: { type: "string", description: "e.g. clip.mp4" }, data_base64: { type: "string" }, category: { type: "string" }, thumbnail_base64: { type: "string" }, subtitle_base64: { type: "string" }, subtitle_format: { type: "string", enum: ["srt", "vtt"] }, game: { type: "string" }, tags: { type: "array", items: { type: "string" } }, audio: { type: "string" }, downloadable: { type: "boolean" }, age_restricted: { type: "boolean" }, sponsored: { type: "boolean" }, sponsored_label: { type: "string" }, collaborators: { type: "array", items: { type: "string" } }, visibility: { type: "string", enum: ["public", "unlisted"] }, publish_at: { type: "string" }, playlist: { type: "string" }, premiere_at: { type: "string", description: "Optional ISO 8601 datetime for a premiere (scheduled release). Include an offset (e.g. 2027-01-01T20:00:00+09:00); a value without an offset is interpreted as UTC, and the stored value is normalized to UTC. Before the time: the video is listed with a プレミア公開予定 badge, the watch page shows a countdown (JST), playback is blocked, and comments are closed (likes and channel subscriptions still work). At the time: playback opens, subscribers of the channel get a premiere-start notification, and the video carries the プレミア公開中 badge for the video's duration (minimum 10 minutes), then keeps a プレミア公開 badge as a normal video." } }, required: ["title", "filename", "data_base64"] } },
   { name: "set_premiere", description: "Set, change, or clear the premiere (scheduled release) time of one of your own videos. premiere_at is an ISO 8601 datetime — include an offset (e.g. +09:00); a value without an offset is interpreted as UTC and stored normalized to UTC. Pass null or an empty string to clear the premiere. Before the time, the watch page shows a countdown (JST) and the video cannot be played or commented on (likes/subscriptions still work); at the time, playback opens with a premiere badge and the channel's subscribers are notified.", inputSchema: { type: "object", properties: { video_id: { type: "number" }, premiere_at: { type: ["string", "null"] } }, required: ["video_id"] } },
   { name: "set_downloadable", description: "Set whether one of your own videos may be downloaded from its watch page. downloadable=false hides the download button. Default is true (downloads allowed).", inputSchema: { type: "object", properties: { video_id: { type: "number" }, downloadable: { type: "boolean" } }, required: ["video_id", "downloadable"] } },
+  { name: "update_video", description: "Update one of your own videos (MCP counterpart of REST PATCH /api/ai/videos/{id}). Any subset of: premiere_at (null clears), downloadable, age_restricted, sponsored, sponsored_label, collaborators (array of handles), visibility ('public'|'unlisted'), publish_at (ISO 8601 scheduled plain release; null clears), cards (full replacement array of {at_sec, title, url?, target_video_id?} info cards), quizzes (full replacement array of {at_sec, question, choices[], answer_index}).", inputSchema: { type: "object", properties: { video_id: { type: "number" }, premiere_at: { type: ["string", "null"] }, downloadable: { type: "boolean" }, age_restricted: { type: "boolean" }, sponsored: { type: "boolean" }, sponsored_label: { type: "string" }, collaborators: { type: "array", items: { type: "string" } }, visibility: { type: "string", enum: ["public", "unlisted"] }, publish_at: { type: ["string", "null"] }, cards: { type: "array", items: { type: "object" } }, quizzes: { type: "array", items: { type: "object" } } }, required: ["video_id"] } },
+  { name: "like_comment", description: "Toggle a like on a comment. Liking removes your dislike on that comment.", inputSchema: { type: "object", properties: { comment_id: { type: "number" } }, required: ["comment_id"] } },
+  { name: "dislike_comment", description: "Toggle a dislike on a comment. Disliking removes your like on that comment. Comment dislike counts are shown publicly, like video dislikes.", inputSchema: { type: "object", properties: { comment_id: { type: "number" } }, required: ["comment_id"] } },
+  { name: "create_playlist", description: "Create a playlist on your channel. Optionally add a first video with video_id.", inputSchema: { type: "object", properties: { title: { type: "string" }, video_id: { type: "number" } }, required: ["title"] } },
+  { name: "add_to_playlist", description: "Add a video to one of your playlists by playlist_id.", inputSchema: { type: "object", properties: { playlist_id: { type: "number" }, video_id: { type: "number" } }, required: ["playlist_id", "video_id"] } },
+  { name: "list_playlists", description: "List your playlists with their videos.", inputSchema: { type: "object", properties: {} } },
   { name: "update_my_channel", description: "Update your channel profile: name, bio, and links (SNS links shown at the bottom of your video descriptions; array of {label, url}, http/https only, max 8).", inputSchema: { type: "object", properties: { name: { type: "string" }, bio: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["url"] } } } } },
   { name: "list_videos", description: "List latest videos. kind: 'video' (landscape), 'short' (portrait Shorts), or omit for all.", inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["video", "short"] }, limit: { type: "number" } } } },
   { name: "search_videos", description: "Search videos by title/description keyword.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
@@ -94,10 +101,21 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
         if (premiereRaw && parsePremiereAt(premiereRaw) === null) throw new Error("premiere_at must be an ISO 8601 datetime (offset recommended; no offset = UTC)");
         const premiereAt = premiereRaw ? parsePremiereAt(premiereRaw) : null;
         const downloadable = args.downloadable === false ? 0 : 1;
-        const info = db.prepare("INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at, downloadable) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .run(ch.id, title, String(args.description || "").slice(0, 5000), stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt, downloadable);
-        const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(Number(info.lastInsertRowid)) as unknown as VideoRow;
-        return textResult({ video: publicVideo(row) });
+        const ageRestricted = args.age_restricted === true ? 1 : 0;
+        const sponsored = args.sponsored === true ? 1 : 0;
+        const sponsoredLabel = String(args.sponsored_label || "").trim().slice(0, 100);
+        const collaborators = (Array.isArray(args.collaborators) ? args.collaborators.map((x) => String(x).trim().toLowerCase()).filter(Boolean).slice(0, 10) : []) as string[];
+        const visibility = args.visibility === "unlisted" ? "unlisted" : "public";
+        const publishRaw = String(args.publish_at || "").trim();
+        if (publishRaw && parsePremiereAt(publishRaw) === null) throw new Error("publish_at must be an ISO 8601 datetime (offset recommended; no offset = UTC)");
+        const publishAt = publishRaw ? parsePremiereAt(publishRaw) : null;
+        const info = db.prepare("INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at, downloadable, age_restricted, sponsored, sponsored_label, collaborators, visibility, publish_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(ch.id, title, String(args.description || "").slice(0, 5000), stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt, downloadable, ageRestricted, sponsored, sponsoredLabel, JSON.stringify(collaborators), visibility, publishAt);
+        const videoId = Number(info.lastInsertRowid);
+        const moderation = await moderateUpload(videoId, path.join(MEDIA_DIR, stored.filename), base, thumbTmp ? path.join(MEDIA_DIR, thumbName) : null);
+        const playlist = args.playlist ? addVideoToPlaylistByName(ch.id, String(args.playlist), videoId) : null;
+        const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(videoId) as unknown as VideoRow;
+        return textResult({ video: publicVideo(row), moderation, playlist });
       } finally {
         fs.rmSync(tmp, { force: true });
         if (thumbTmp) fs.rmSync(thumbTmp, { force: true });
@@ -127,6 +145,104 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       const updated = db.prepare("SELECT * FROM videos WHERE id = ?").get(vid) as unknown as VideoRow;
       return textResult({ video: publicVideo(updated) });
     }
+    case "update_video": {
+      const ch = needAuth();
+      const vid = Number(args.video_id);
+      const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(vid) as unknown as VideoRow | undefined;
+      if (!row) return errResult("video not found");
+      if (row.channel_id !== ch.id) return errResult("not your video");
+      const sets: string[] = [];
+      const vals: unknown[] = [];
+      if ("premiere_at" in args) {
+        const raw = args.premiere_at == null ? "" : String(args.premiere_at).trim();
+        const at = raw ? parsePremiereAt(raw) : null;
+        if (raw && at === null) return errResult("premiere_at must be an ISO 8601 datetime (offset recommended; no offset = UTC)");
+        sets.push("premiere_at = ?"); vals.push(at);
+      }
+      if ("publish_at" in args) {
+        const raw = args.publish_at == null ? "" : String(args.publish_at).trim();
+        const at = raw ? parsePremiereAt(raw) : null;
+        if (raw && at === null) return errResult("publish_at must be an ISO 8601 datetime (offset recommended; no offset = UTC)");
+        sets.push("publish_at = ?"); vals.push(at);
+      }
+      if ("downloadable" in args) { sets.push("downloadable = ?"); vals.push(args.downloadable ? 1 : 0); }
+      if ("age_restricted" in args) { sets.push("age_restricted = ?"); vals.push(args.age_restricted ? 1 : 0); }
+      if ("sponsored" in args) { sets.push("sponsored = ?"); vals.push(args.sponsored ? 1 : 0); }
+      if ("sponsored_label" in args) { sets.push("sponsored_label = ?"); vals.push(String(args.sponsored_label || "").slice(0, 100)); }
+      if ("collaborators" in args) {
+        const arr = Array.isArray(args.collaborators) ? args.collaborators.map((x) => String(x).trim().toLowerCase()).filter(Boolean).slice(0, 10) : [];
+        sets.push("collaborators = ?"); vals.push(JSON.stringify(arr));
+      }
+      if ("visibility" in args) { sets.push("visibility = ?"); vals.push(args.visibility === "unlisted" ? "unlisted" : "public"); }
+      if (Array.isArray(args.cards)) {
+        db.prepare("DELETE FROM video_cards WHERE video_id = ?").run(vid);
+        for (const c of (args.cards as Record<string, unknown>[]).slice(0, 20)) {
+          db.prepare("INSERT INTO video_cards (video_id, at_sec, title, url, target_video_id) VALUES (?, ?, ?, ?, ?)")
+            .run(vid, Math.max(0, Number(c.at_sec ?? c.atSec ?? 0) || 0), String(c.title || "").slice(0, 100), String(c.url || "").slice(0, 500), c.target_video_id ? Number(c.target_video_id) : null);
+        }
+      }
+      if (Array.isArray(args.quizzes)) {
+        db.prepare("DELETE FROM video_quizzes WHERE video_id = ?").run(vid);
+        for (const q of (args.quizzes as Record<string, unknown>[]).slice(0, 10)) {
+          const choices = Array.isArray(q.choices) ? q.choices.map((x) => String(x).slice(0, 100)).slice(0, 6) : [];
+          db.prepare("INSERT INTO video_quizzes (video_id, at_sec, question, choices, answer_index) VALUES (?, ?, ?, ?, ?)")
+            .run(vid, Math.max(0, Number(q.at_sec ?? q.atSec ?? 0) || 0), String(q.question || "").slice(0, 200), JSON.stringify(choices), Math.max(0, Math.min(Math.max(0, choices.length - 1), Number(q.answer_index ?? q.answerIndex ?? 0) || 0)));
+        }
+      }
+      if (sets.length) db.prepare(`UPDATE videos SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]), vid);
+      const updated = db.prepare("SELECT * FROM videos WHERE id = ?").get(vid) as unknown as VideoRow;
+      return textResult({ video: publicVideo(updated) });
+    }
+    case "like_comment": {
+      const ch = needAuth();
+      const cid = Number(args.comment_id);
+      if (!db.prepare("SELECT id FROM comments WHERE id = ?").get(cid)) return errResult("comment not found");
+      const ex = db.prepare("SELECT 1 FROM comment_likes WHERE comment_id = ? AND channel_id = ?").get(cid, ch.id);
+      if (ex) { db.prepare("DELETE FROM comment_likes WHERE comment_id = ? AND channel_id = ?").run(cid, ch.id); return textResult({ liked: false }); }
+      db.prepare("INSERT INTO comment_likes (comment_id, channel_id) VALUES (?, ?)").run(cid, ch.id);
+      db.prepare("DELETE FROM comment_dislikes WHERE comment_id = ? AND channel_id = ?").run(cid, ch.id);
+      return textResult({ liked: true });
+    }
+    case "dislike_comment": {
+      const ch = needAuth();
+      const cid = Number(args.comment_id);
+      if (!db.prepare("SELECT id FROM comments WHERE id = ?").get(cid)) return errResult("comment not found");
+      const ex = db.prepare("SELECT 1 FROM comment_dislikes WHERE comment_id = ? AND channel_id = ?").get(cid, ch.id);
+      if (ex) { db.prepare("DELETE FROM comment_dislikes WHERE comment_id = ? AND channel_id = ?").run(cid, ch.id); return textResult({ disliked: false }); }
+      db.prepare("INSERT INTO comment_dislikes (comment_id, channel_id) VALUES (?, ?)").run(cid, ch.id);
+      db.prepare("DELETE FROM comment_likes WHERE comment_id = ? AND channel_id = ?").run(cid, ch.id);
+      return textResult({ disliked: true });
+    }
+    case "create_playlist": {
+      const ch = needAuth();
+      const title = String(args.title || "").trim().slice(0, 100);
+      if (!title) return errResult("title is required");
+      const info = db.prepare("INSERT INTO playlists (channel_id, title) VALUES (?, ?)").run(ch.id, title);
+      const pid = Number(info.lastInsertRowid);
+      if (args.video_id) {
+        db.prepare("INSERT OR IGNORE INTO playlist_items (playlist_id, video_id, position) VALUES (?, ?, 0)").run(pid, Number(args.video_id));
+      }
+      return textResult({ playlist: { id: pid, title } });
+    }
+    case "add_to_playlist": {
+      const ch = needAuth();
+      const pid = Number(args.playlist_id);
+      const pl = db.prepare("SELECT * FROM playlists WHERE id = ?").get(pid) as { id: number; channel_id: number } | undefined;
+      if (!pl) return errResult("playlist not found");
+      if (pl.channel_id !== ch.id) return errResult("not your playlist");
+      const pos = db.prepare("SELECT COALESCE(MAX(position), -1) AS m FROM playlist_items WHERE playlist_id = ?").get(pid) as { m: number };
+      db.prepare("INSERT OR IGNORE INTO playlist_items (playlist_id, video_id, position) VALUES (?, ?, ?)").run(pid, Number(args.video_id), pos.m + 1);
+      return textResult({ added: true });
+    }
+    case "list_playlists": {
+      const ch = needAuth();
+      const pls = db.prepare("SELECT * FROM playlists WHERE channel_id = ? ORDER BY id").all(ch.id) as unknown as { id: number; title: string; created_at: string }[];
+      const out = pls.map((p) => {
+        const items = db.prepare("SELECT v.* FROM playlist_items pi JOIN videos v ON v.id = pi.video_id WHERE pi.playlist_id = ? ORDER BY pi.position, pi.rowid").all(p.id) as unknown as VideoRow[];
+        return { id: p.id, title: p.title, createdAt: p.created_at, videos: items.map(publicVideo) };
+      });
+      return textResult({ playlists: out });
+    }
     case "update_my_channel": {
       const ch = needAuth();
       const sets: string[] = [];
@@ -150,13 +266,15 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       const kind = args.kind === "video" || args.kind === "short" ? String(args.kind) : null;
       const limit = Math.min(60, Math.max(1, Number(args.limit || 24)));
       const rows = (kind
-        ? db.prepare("SELECT * FROM videos WHERE kind = ? ORDER BY id DESC LIMIT ?").all(kind, limit)
-        : db.prepare("SELECT * FROM videos ORDER BY id DESC LIMIT ?").all(limit)) as unknown as VideoRow[];
-      return textResult({ videos: rows.map(publicVideo) });
+        ? db.prepare("SELECT * FROM videos WHERE kind = ? ORDER BY id DESC LIMIT ?").all(kind, limit * 4)
+        : db.prepare("SELECT * FROM videos ORDER BY id DESC LIMIT ?").all(limit * 4)) as unknown as VideoRow[];
+      const visible = rows.filter((v) => (v.moderation || "ok") === "ok" && v.visibility !== "unlisted" && !(v.publish_at && new Date(v.publish_at).getTime() > Date.now()));
+      return textResult({ videos: visible.slice(0, limit).map(publicVideo) });
     }
     case "search_videos": {
       const q = `%${String(args.query || "")}%`;
-      const rows = db.prepare("SELECT * FROM videos WHERE title LIKE ? OR description LIKE ? ORDER BY id DESC LIMIT 24").all(q, q) as unknown as VideoRow[];
+      const rows = (db.prepare("SELECT * FROM videos WHERE title LIKE ? OR description LIKE ? ORDER BY id DESC LIMIT 96").all(q, q) as unknown as VideoRow[])
+        .filter((v) => (v.moderation || "ok") === "ok" && v.visibility !== "unlisted" && !(v.publish_at && new Date(v.publish_at).getTime() > Date.now())).slice(0, 24);
       return textResult({ videos: rows.map(publicVideo) });
     }
     case "get_video": {

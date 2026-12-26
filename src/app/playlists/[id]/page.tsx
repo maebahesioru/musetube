@@ -30,7 +30,7 @@ export default function PlaylistDetail({ params }: { params: Promise<{ id: strin
         <h1 className="text-xl font-bold">{playlist.name}</h1>
         <span className="text-sm text-neutral-400">{playlist.videoIds.length}本の動画</span>
         {items.length > 0 && (
-          <Link href={`/watch/${items[0].id}`} className="flex items-center gap-1.5 rounded-full bg-neutral-100 px-3.5 py-1.5 text-sm font-semibold text-black hover:bg-white">
+          <Link href={`/watch/${items[0].id}`} className="btn-primary flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold">
             <IconPlay size={17} /> すべて再生
           </Link>
         )}

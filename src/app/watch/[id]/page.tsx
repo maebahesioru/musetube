@@ -9,6 +9,10 @@ import DescriptionBox from "@/components/DescriptionBox";
 import UpNext from "@/components/UpNext";
 import CommentsSection, { type CommentData } from "@/components/CommentsSection";
 import PremiereCountdown, { PremiereBadge } from "@/components/PremiereCountdown";
+import AgeGate from "@/components/AgeGate";
+import VideoExtras from "@/components/VideoExtras";
+import { RecentTagsRecorder } from "@/components/RecentTags";
+import Link from "next/link";
 import { listVideos } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +20,7 @@ export const dynamic = "force-dynamic";
 type CommentRow = {
   id: number; body: string; created_at: string; parent_id: number | null; channel_id: number;
   handle: string; name: string; color: string; bio: string; ch_created: string;
-  like_count: number; reply_count: number;
+  like_count: number; dislike_count: number; reply_count: number;
 };
 
 export default async function Watch({
@@ -32,6 +36,26 @@ export default async function Watch({
   const db = getDb();
   const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(id) as unknown as VideoRow | undefined;
   if (!row) notFound();
+  if ((row.moderation || "ok") !== "ok") {
+    // Quarantined by upload moderation: not publicly viewable.
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 text-center" data-testid="video-quarantined">
+        <h1 className="text-lg font-bold">この動画は現在公開されていません</h1>
+        <p className="mt-2 text-sm text-neutral-400">モデレーション確認のため非公開になっています。</p>
+      </div>
+    );
+  }
+  if (row.publish_at && new Date(row.publish_at).getTime() > Date.now()) {
+    const when = new Date(row.publish_at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 text-center" data-testid="video-scheduled">
+        <h1 className="text-lg font-bold">{row.title}</h1>
+        <p className="mt-2 text-sm text-neutral-400">
+          この動画は公開予約中です。公開予定日時: {when}（日本時間）
+        </p>
+      </div>
+    );
+  }
   db.prepare("UPDATE videos SET views = views + 1 WHERE id = ?").run(id);
   const v = publicVideo({ ...row, views: row.views + 1 });
 
@@ -39,6 +63,7 @@ export default async function Watch({
     `SELECT c.id, c.body, c.created_at, c.parent_id, c.channel_id,
             ch.handle, ch.name, ch.color, ch.bio, ch.created_at AS ch_created,
             (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id) AS like_count,
+            (SELECT COUNT(*) FROM comment_dislikes cd WHERE cd.comment_id = c.id) AS dislike_count,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id) AS reply_count
      FROM comments c JOIN channels ch ON ch.id = c.channel_id
      WHERE c.video_id = ? ORDER BY c.id ASC LIMIT 500`
@@ -47,7 +72,7 @@ export default async function Watch({
     const ch = publicChannel({ id: Number(c.channel_id), handle: c.handle, name: c.name, bio: c.bio, color: c.color, created_at: c.ch_created } as ChannelRow);
     return {
       id: c.id, body: c.body, createdAt: c.created_at, parentId: c.parent_id,
-      likes: c.like_count, replyCount: c.reply_count, replies: [],
+      likes: c.like_count, dislikes: c.dislike_count, replyCount: c.reply_count, replies: [],
       channel: { handle: ch.handle, name: ch.name, color: ch.color },
     };
   };
@@ -86,6 +111,19 @@ export default async function Watch({
               initialViewers={v.live?.viewers ?? 0}
               ended={v.live?.status === "ended"}
             />
+          ) : v.ageRestricted ? (
+            <AgeGate>
+              <VideoPlayer
+                src={v.url}
+                srcLow={v.urlLow}
+                poster={v.thumbnail || undefined}
+                videoId={v.id}
+                subtitle={v.subtitle}
+                nextUrl={nextVideo ? `/watch/${nextVideo.id}` : null}
+                initialTime={initialTime}
+                durationHint={v.duration}
+              />
+            </AgeGate>
           ) : (
             <VideoPlayer
               src={v.url}
@@ -104,7 +142,21 @@ export default async function Watch({
           {v.kind === "live" && <LiveBadge />}
           {v.premiere && v.premiere.state !== "done" && <PremiereBadge state={v.premiere.state} />}
           {v.premiere?.state === "done" && <PremiereBadge state="done" />}
+          {v.ageRestricted && <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">年齢制限</span>}
+          {v.sponsored && <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold text-black">案件{v.sponsoredLabel ? `：${v.sponsoredLabel}` : ""}</span>}
+          {v.visibility === "unlisted" && <span className="rounded bg-neutral-600 px-1.5 py-0.5 text-[11px] font-bold text-white">限定公開</span>}
         </h1>
+        {v.collaborators.length > 0 && (
+          <p className="mt-1.5 text-sm text-neutral-400" data-testid="collaborators">
+            コラボ：
+            {v.collaborators.map((c, i) => (
+              <span key={c.handle}>
+                {i > 0 && "、"}
+                <Link href={`/channel/${c.handle}`} className="font-medium text-blue-400 hover:text-blue-300">{c.name}</Link>
+              </span>
+            ))}
+          </p>
+        )}
         {v.channel && (
           <EngageBar
             videoId={v.id}
@@ -134,6 +186,8 @@ export default async function Watch({
             channel={{ handle: v.channel.handle, name: v.channel.name, links: v.channel.links }}
           />
         )}
+        <VideoExtras videoId={v.id} cards={v.cards} quizzes={v.quizzes} />
+        <RecentTagsRecorder tags={tags} />
       </div>
       {/* DOM order is main -> up-next -> comments, so on narrow screens the
           filter chips (top of the right rail) appear right after the

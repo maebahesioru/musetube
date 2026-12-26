@@ -13,7 +13,8 @@ export async function GET(req: Request) {
   if (q) { sql += " AND (v.title LIKE ? OR v.description LIKE ?)"; args.push(`%${q}%`, `%${q}%`); }
   if (channel) { sql += " AND c.handle = ?"; args.push(channel); }
   sql += " ORDER BY v.id DESC LIMIT ?";
-  args.push(limit);
+  args.push(limit * 4);
   const rows = db.prepare(sql).all(...(args as never[])) as unknown as VideoRow[];
-  return Response.json({ videos: rows.map(publicVideo) });
+  const visible = rows.filter((v) => (v.moderation || "ok") === "ok" && v.visibility !== "unlisted" && !(v.publish_at && new Date(v.publish_at).getTime() > Date.now()));
+  return Response.json({ videos: visible.slice(0, limit).map(publicVideo) });
 }

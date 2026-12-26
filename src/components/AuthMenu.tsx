@@ -99,7 +99,7 @@ export default function AuthMenu() {
       {ready && !channel && (
         <button
           type="button" onClick={() => setLoginOpen(true)} data-testid="btn-login-open"
-          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-neutral-100 px-3.5 py-2 text-sm font-semibold text-black transition hover:bg-white"
+          className="btn-primary flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition"
         >
           <IconKey size={17} /> <span className="hidden min-[420px]:inline">ログイン</span>
         </button>

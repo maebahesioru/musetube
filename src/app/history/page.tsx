@@ -46,7 +46,7 @@ export default function HistoryPage() {
               <button
                 key={c.key} type="button" role="tab" aria-selected={chip === c.key}
                 onClick={() => setChip(c.key)} data-testid={`history-chip-${c.key}`}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${chip === c.key ? "bg-neutral-100 text-black" : "bg-neutral-800 text-neutral-200 hover:bg-neutral-700"}`}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${chip === c.key ? "btn-primary" : "bg-neutral-800 text-neutral-200 hover:bg-neutral-700"}`}
               >
                 {c.label}
               </button>

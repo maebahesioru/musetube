@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import getDb, { publicChannel, type ChannelRow } from "@/lib/db";
 import { Avatar } from "@/components/VideoCard";
 import VideoCard from "@/components/VideoCard";
@@ -14,6 +15,10 @@ export default async function Channel({ params }: { params: Promise<{ handle: st
   const ch = publicChannel(row);
   const shorts = listVideos({ kind: "short", channel: handle, limit: 20 });
   const videos = listVideos({ kind: "video", channel: handle, limit: 40 });
+  const playlists = (getDb().prepare(
+    `SELECT p.id, p.title, (SELECT COUNT(*) FROM playlist_items pi JOIN videos v ON v.id = pi.video_id WHERE pi.playlist_id = p.id AND v.moderation = 'ok' AND v.visibility = 'public') AS n
+     FROM playlists p WHERE p.channel_id = ? ORDER BY p.id`
+  ).all(row.id) as unknown as { id: number; title: string; n: number }[]).filter((p) => p.n > 0);
   return (
     <div className="mx-auto max-w-[1800px] px-4 py-6">
       <div className="flex items-center gap-5">
@@ -50,6 +55,20 @@ export default async function Channel({ params }: { params: Promise<{ handle: st
           <div className="grid max-w-[880px] grid-cols-3 gap-3">
             {shorts.map((v) => <VideoCard key={v.id} v={v} />)}
           </div>
+        </section>
+      )}
+      {playlists.length > 0 && (
+        <section className="mt-8" data-testid="channel-playlists">
+          <h2 className="mb-3 text-lg font-bold">再生リスト</h2>
+          <ul className="flex flex-wrap gap-2">
+            {playlists.map((p) => (
+              <li key={p.id}>
+                <Link href={`/playlist/${p.id}`} className="rounded-full bg-neutral-800 px-4 py-2 text-sm font-medium transition hover:bg-neutral-700">
+                  {p.title} <span className="text-neutral-400">（{p.n}本）</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {videos.length === 0 && shorts.length === 0 && <p className="mt-8 text-neutral-400">まだ動画がありません。</p>}
