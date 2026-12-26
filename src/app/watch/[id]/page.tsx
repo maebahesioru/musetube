@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import getDb, { publicChannel, publicVideo, type ChannelRow, type VideoRow } from "@/lib/db";
 import { Avatar, fmtDuration } from "@/components/VideoCard";
 import VideoCard from "@/components/VideoCard";
+import VideoPlayer from "@/components/VideoPlayer";
+import SaveActions from "@/components/SaveActions";
+import { IconThumbUp, IconThumbDown } from "@/components/icons";
 import { listVideos } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +26,7 @@ export default async function Watch({ params }: { params: Promise<{ id: string }
     <div className="mx-auto grid max-w-[1800px] gap-6 px-4 py-5 lg:grid-cols-[1fr_360px]">
       <div>
         <div className="overflow-hidden rounded-xl bg-black">
-          <video src={v.url} poster={v.thumbnail || undefined} controls autoPlay className="aspect-video w-full" />
+          <VideoPlayer src={v.url} poster={v.thumbnail || undefined} videoId={v.id} />
         </div>
         <h1 className="mt-3 text-xl font-bold">{v.title}</h1>
         <div className="mt-2 flex flex-wrap items-center gap-4">
@@ -36,7 +39,16 @@ export default async function Watch({ params }: { params: Promise<{ id: string }
               </span>
             </Link>
           )}
-          <span className="rounded-full bg-neutral-800 px-3 py-1.5 text-sm">👍 {v.likes}</span>
+          <span className="flex items-center overflow-hidden rounded-full bg-neutral-800 text-sm">
+            <span className="flex items-center gap-1.5 py-1.5 pl-3 pr-2.5" title="高評価">
+              <IconThumbUp size={19} /> {v.likes}
+            </span>
+            <span className="h-5 w-px bg-neutral-600" />
+            <span className="flex items-center gap-1.5 py-1.5 pl-2.5 pr-3" title="低評価">
+              <IconThumbDown size={19} /> {v.dislikes}
+            </span>
+          </span>
+          <SaveActions videoId={v.id} />
           <span className="text-sm text-neutral-400">{v.views} 回視聴 • {v.createdAt.slice(0, 10)} • {fmtDuration(v.duration)}</span>
         </div>
         {v.description && (

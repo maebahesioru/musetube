@@ -1,5 +1,6 @@
 import Link from "next/link";
 import VideoCard from "@/components/VideoCard";
+import { IconBolt } from "@/components/icons";
 import { listVideos } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export default function Home() {
       )}
       {shorts.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><span className="text-rose-500">⚡</span> Shorts</h2>
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><span className="text-rose-500"><IconBolt size={21} /></span> Shorts</h2>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-8">
             {shorts.map((v) => <VideoCard key={v.id} v={v} />)}
           </div>

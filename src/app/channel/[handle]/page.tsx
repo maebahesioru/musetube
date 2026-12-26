@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import getDb, { publicChannel, type ChannelRow } from "@/lib/db";
 import { Avatar } from "@/components/VideoCard";
 import VideoCard from "@/components/VideoCard";
+import SubscribeButton from "@/components/SubscribeButton";
 import { listVideos } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export default async function Channel({ params }: { params: Promise<{ handle: st
           <h1 className="text-2xl font-bold">{ch.name}</h1>
           <p className="text-sm text-neutral-400">@{ch.handle} • 登録者 {ch.subscribers} 人 • 動画 {ch.videoCount} 本</p>
           {ch.bio && <p className="mt-1 max-w-xl whitespace-pre-wrap text-sm text-neutral-300">{ch.bio}</p>}
+          <div className="mt-3"><SubscribeButton handle={ch.handle} /></div>
         </div>
       </div>
       {videos.length > 0 && (

@@ -41,6 +41,12 @@ function getDb(): DatabaseSync {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (video_id, channel_id)
     );
+    CREATE TABLE IF NOT EXISTS dislikes (
+      video_id INTEGER NOT NULL REFERENCES videos(id),
+      channel_id INTEGER NOT NULL REFERENCES channels(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (video_id, channel_id)
+    );
     CREATE TABLE IF NOT EXISTS comments (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       video_id INTEGER NOT NULL REFERENCES videos(id),
@@ -83,13 +89,14 @@ export function publicVideo(v: VideoRow) {
   const db = getDb();
   const ch = db.prepare("SELECT * FROM channels WHERE id = ?").get(v.channel_id) as unknown as ChannelRow;
   const likes = db.prepare("SELECT COUNT(*) AS n FROM likes WHERE video_id = ?").get(v.id) as { n: number };
+  const dislikes = db.prepare("SELECT COUNT(*) AS n FROM dislikes WHERE video_id = ?").get(v.id) as { n: number };
   const comments = db.prepare("SELECT COUNT(*) AS n FROM comments WHERE video_id = ?").get(v.id) as { n: number };
   return {
     id: v.id, title: v.title, description: v.description,
     url: `/media/${v.filename}`,
     thumbnail: v.thumb ? `/media/${v.thumb}` : null,
     duration: v.duration, width: v.width, height: v.height,
-    kind: v.kind, views: v.views, likes: likes.n, commentCount: comments.n,
+    kind: v.kind, views: v.views, likes: likes.n, dislikes: dislikes.n, commentCount: comments.n,
     channel: ch ? publicChannel(ch) : null, createdAt: v.created_at,
   };
 }

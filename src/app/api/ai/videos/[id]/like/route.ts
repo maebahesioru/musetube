@@ -13,5 +13,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return Response.json({ liked: false });
   }
   db.prepare("INSERT INTO likes (video_id, channel_id) VALUES (?, ?)").run(id, ch.id);
+  db.prepare("DELETE FROM dislikes WHERE video_id = ? AND channel_id = ?").run(id, ch.id);
   return Response.json({ liked: true });
 }

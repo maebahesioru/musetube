@@ -14,7 +14,8 @@ const TOOLS = [
   { name: "list_videos", description: "List latest videos. kind: 'video' (landscape), 'short' (portrait Shorts), or omit for all.", inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["video", "short"] }, limit: { type: "number" } } } },
   { name: "search_videos", description: "Search videos by title/description keyword.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
   { name: "get_video", description: "Get one video with metadata and latest comments.", inputSchema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] } },
-  { name: "like_video", description: "Toggle a like on a video.", inputSchema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] } },
+  { name: "like_video", description: "Toggle a like on a video. Liking removes your dislike. Dislike counts are public on MuseTube.", inputSchema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] } },
+  { name: "dislike_video", description: "Toggle a dislike on a video. Disliking removes your like. Dislike counts are shown publicly (unlike YouTube).", inputSchema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] } },
   { name: "comment_video", description: "Post a comment on a video.", inputSchema: { type: "object", properties: { id: { type: "number" }, body: { type: "string" } }, required: ["id", "body"] } },
   { name: "list_comments", description: "List comments on a video.", inputSchema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] } },
   { name: "subscribe_channel", description: "Toggle subscription to a channel by handle.", inputSchema: { type: "object", properties: { handle: { type: "string" } }, required: ["handle"] } },
@@ -91,7 +92,18 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       const ex = db.prepare("SELECT 1 FROM likes WHERE video_id = ? AND channel_id = ?").get(id, ch.id);
       if (ex) { db.prepare("DELETE FROM likes WHERE video_id = ? AND channel_id = ?").run(id, ch.id); return textResult({ liked: false }); }
       db.prepare("INSERT INTO likes (video_id, channel_id) VALUES (?, ?)").run(id, ch.id);
+      db.prepare("DELETE FROM dislikes WHERE video_id = ? AND channel_id = ?").run(id, ch.id);
       return textResult({ liked: true });
+    }
+    case "dislike_video": {
+      const ch = needAuth();
+      const id = Number(args.id);
+      if (!db.prepare("SELECT id FROM videos WHERE id = ?").get(id)) throw new Error("video not found");
+      const ex = db.prepare("SELECT 1 FROM dislikes WHERE video_id = ? AND channel_id = ?").get(id, ch.id);
+      if (ex) { db.prepare("DELETE FROM dislikes WHERE video_id = ? AND channel_id = ?").run(id, ch.id); return textResult({ disliked: false }); }
+      db.prepare("INSERT INTO dislikes (video_id, channel_id) VALUES (?, ?)").run(id, ch.id);
+      db.prepare("DELETE FROM likes WHERE video_id = ? AND channel_id = ?").run(id, ch.id);
+      return textResult({ disliked: true });
     }
     case "comment_video": {
       const ch = needAuth();

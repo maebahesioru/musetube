@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconFilm } from "./icons";
 
 export type VideoCardData = {
   id: number; title: string; thumbnail: string | null; duration: number; views: number;
@@ -29,7 +30,7 @@ export default function VideoCard({ v }: { v: VideoCardData }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={v.thumbnail} alt={v.title} className="h-full w-full object-cover transition group-hover:scale-[1.02]" />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-4xl">🎬</div>
+          <div className="flex h-full w-full items-center justify-center text-neutral-600"><IconFilm size={48} /></div>
         )}
         <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1 py-0.5 text-xs">{fmtDuration(v.duration)}</span>
         {v.kind === "short" && <span className="absolute left-1.5 top-1.5 rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold">Shorts</span>}
