@@ -60,21 +60,32 @@ async function transcodeCompressed(src: string, dest: string) {
 const mp4Compatible = (m: ProbeResult) =>
   m.vcodec === "h264" && (m.acodec === "aac" || m.acodec === "mp3" || m.acodec === "");
 
-/** 480p variant for the player's quality selector (only when tall enough). */
+/** 480p variant for the player's quality selector (only when tall enough).
+ *  The variant only earns its storage when it is strictly smaller than the
+ *  main file: for already-efficient sources (stream-copy remuxes, low-motion
+ *  content) a fresh CRF encode at 480p can land at or above the main size,
+ *  so the result is size-checked and discarded when it does not shrink. */
 async function makeLowVariant(base: string, height: number): Promise<string | null> {
   if (height < 720) return null;
   const lowName = `${base}-480.mp4`;
   const lowPath = path.join(MEDIA_DIR, lowName);
+  const mainPath = path.join(MEDIA_DIR, `${base}.mp4`);
   try {
     await runFfmpeg([
-      "-y", "-i", path.join(MEDIA_DIR, `${base}.mp4`),
+      "-y", "-i", mainPath,
       "-vf", "scale='min(854,iw)':'min(480,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-      "-c:v", "libx264", "-preset", "fast", "-crf", "30", "-pix_fmt", "yuv420p",
+      "-c:v", "libx264", "-preset", "fast", "-crf", "32", "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart",
       "-threads", String(FFMPEG_THREADS),
       lowPath,
     ], true);
-    return fs.existsSync(lowPath) ? lowName : null;
+    if (!fs.existsSync(lowPath)) return null;
+    // No-growth guard: never keep a 480p that is not smaller than the main.
+    if (fs.statSync(lowPath).size >= fs.statSync(mainPath).size) {
+      fs.rmSync(lowPath, { force: true });
+      return null;
+    }
+    return lowName;
   } catch { return null; }
 }
 

@@ -90,9 +90,10 @@ async function runLoop() {
       // 1) Compression (replaces the stored file in place when smaller).
       setStep(db, job.id, "compress");
       const { filenameLow } = await compressVideoFile(job.base);
-      if (filenameLow) {
-        db.prepare("UPDATE videos SET filename_low = ? WHERE id = ?").run(filenameLow, job.video_id);
-      }
+      // Always write back, including null: when the 480p variant was
+      // discarded by the no-growth guard, a stale filename_low must not
+      // keep pointing at a file that no longer exists.
+      db.prepare("UPDATE videos SET filename_low = ? WHERE id = ?").run(filenameLow, job.video_id);
       // 2) Transcription — skipped entirely when a subtitle was attached.
       if (!job.has_subtitle) {
         setStep(db, job.id, "transcribe");
