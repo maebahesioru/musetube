@@ -36,13 +36,14 @@ type Props = {
   poster?: string;
   videoId?: number;
   subtitle?: string | null;
+  subtitleAuto?: boolean;
   nextUrl?: string | null;
   initialTime?: number;
   /** Server-known duration (seconds); shown until real metadata arrives. */
   durationHint?: number;
 };
 
-export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, nextUrl, initialTime, durationHint }: Props) {
+export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, subtitleAuto, nextUrl, initialTime, durationHint }: Props) {
   const router = useRouter();
   const wrapRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -419,7 +420,7 @@ export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, ne
         }}
         onVolumeChange={(e) => { setVolume(e.currentTarget.volume); setMuted(e.currentTarget.muted); }}
       >
-        {subtitle && <track kind="subtitles" src={subtitle} srcLang="ja" label="日本語" />}
+        {subtitle && <track kind="subtitles" src={subtitle} srcLang="ja" label={subtitleAuto ? "日本語（自動生成）" : "日本語"} />}
       </video>
       {/* center flash */}
       {flash && (

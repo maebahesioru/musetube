@@ -119,6 +119,7 @@ export default async function Watch({
                 poster={v.thumbnail || undefined}
                 videoId={v.id}
                 subtitle={v.subtitle}
+                subtitleAuto={v.subtitleAuto}
                 nextUrl={nextVideo ? `/watch/${nextVideo.id}` : null}
                 initialTime={initialTime}
                 durationHint={v.duration}
@@ -131,6 +132,7 @@ export default async function Watch({
               poster={v.thumbnail || undefined}
               videoId={v.id}
               subtitle={v.subtitle}
+              subtitleAuto={v.subtitleAuto}
               nextUrl={nextVideo ? `/watch/${nextVideo.id}` : null}
               initialTime={initialTime}
               durationHint={v.duration}

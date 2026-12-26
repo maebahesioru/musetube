@@ -152,6 +152,9 @@ export function IconCopy({ size = 24, className }: P) {
 export function IconSun({ size = 24, className }: P) {
   return <svg {...base(size, className)}><path d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0-5 1 2.5L12 5l-1-2.5L12 2zm0 20-1-2.5L12 19l1 2.5L12 22zM2 12l2.5-1L5 12l-2.5 1L2 12zm20 0-2.5 1L19 12l2.5-1L22 12zM4.9 4.9l2 .5-.5-2 1.5 1.5zm14.2 14.2-2-.5.5 2-1.5-1.5zM19.1 4.9l-2 .5.5-2-1.5 1.5zm-14.2 14.2 2-.5-.5 2 1.5-1.5z" transform="scale(0.92) translate(1 1)" /></svg>;
 }
+export function IconSparkles({ size = 24, className }: P) {
+  return <svg {...base(size, className)}><path d="M12 2l1.8 5.7L19.5 9l-5.7 1.3L12 16l-1.8-5.7L4.5 9l5.7-1.3L12 2zm7 10 .9 2.6 2.6.9-2.6.9L19 19l-.9-2.6-2.6-.9 2.6-.9L19 12zM5 14l.7 2 2 .7-2 .7L5 19.4 4.3 17.4l-2-.7 2-.7L5 14z" /></svg>;
+}
 export function IconMoon({ size = 24, className }: P) {
   return <svg {...base(size, className)}><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-5.4-5.4c0-1.81 1.03-3.42 2.56-4.4C12.22 3.06 12.11 3 12 3z" /></svg>;
 }

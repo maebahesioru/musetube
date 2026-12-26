@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   IconHome, IconShorts, IconUserCircle, IconHistory, IconPlaylist,
-  IconClockLater, IconSubscriptions, IconDoc, IconShield, IconInfo,
+  IconClockLater, IconSubscriptions, IconDoc, IconShield, IconInfo, IconSparkles,
 } from "./icons";
 import { readRecentTags } from "./RecentTags";
 
@@ -16,6 +16,7 @@ const MAIN = [
   { href: "/playlists", label: "再生リスト", Icon: IconPlaylist },
   { href: "/watch-later", label: "後で見る", Icon: IconClockLater },
   { href: "/subscriptions", label: "登録チャンネル", Icon: IconSubscriptions },
+  { href: "/models", label: "モデル発見", Icon: IconSparkles },
 ];
 const FOOTER = [
   { href: "/terms", label: "利用規約", Icon: IconDoc },

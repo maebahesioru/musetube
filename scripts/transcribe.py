@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Auto-transcription for MuseTube (faster-whisper, fully local).
+
+Usage: transcribe.py <audio.wav> <out.vtt>
+Prints one JSON line: {"status": "ok", "cues": N} / {"status": "empty", "cues": 0}
+Model via env MUSETUBE_WHISPER_MODEL (default "small"), Japanese language.
+"""
+import json
+import os
+import sys
+
+
+def fmt(t: float) -> str:
+    h = int(t // 3600)
+    m = int((t % 3600) // 60)
+    s = t % 60
+    return f"{h:02d}:{m:02d}:{s:06.3f}"
+
+
+def main() -> None:
+    audio, out_vtt = sys.argv[1], sys.argv[2]
+    from faster_whisper import WhisperModel
+
+    model_name = os.environ.get("MUSETUBE_WHISPER_MODEL", "small")
+    model = WhisperModel(model_name, device="cpu", compute_type="int8")
+    segments, _info = model.transcribe(audio, language="ja", vad_filter=True)
+    cues = []
+    for seg in segments:
+        text = (seg.text or "").strip()
+        if text:
+            cues.append((seg.start, seg.end, text))
+    if not cues:
+        print(json.dumps({"status": "empty", "cues": 0}))
+        return
+    with open(out_vtt, "w", encoding="utf-8") as f:
+        f.write("WEBVTT\n\n")
+        for i, (start, end, text) in enumerate(cues, 1):
+            f.write(f"{i}\n{fmt(start)} --> {fmt(max(end, start + 0.5))}\n{text}\n\n")
+    print(json.dumps({"status": "ok", "cues": len(cues)}))
+
+
+if __name__ == "__main__":
+    main()

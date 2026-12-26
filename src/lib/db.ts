@@ -94,6 +94,9 @@ function getDb(): DatabaseSync {
   if (!has("visibility")) db.exec("ALTER TABLE videos ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public'");
   if (!has("publish_at")) db.exec("ALTER TABLE videos ADD COLUMN publish_at TEXT");
   if (!has("moderation")) db.exec("ALTER TABLE videos ADD COLUMN moderation TEXT NOT NULL DEFAULT 'ok'");
+  if (!has("subtitle_auto")) db.exec("ALTER TABLE videos ADD COLUMN subtitle_auto INTEGER NOT NULL DEFAULT 0");
+  if (!has("file_hash")) db.exec("ALTER TABLE videos ADD COLUMN file_hash TEXT NOT NULL DEFAULT ''");
+  if (!has("transcript")) db.exec("ALTER TABLE videos ADD COLUMN transcript TEXT");
   if (!has("moderation_reason")) db.exec("ALTER TABLE videos ADD COLUMN moderation_reason TEXT NOT NULL DEFAULT ''");
   db.exec(`
     CREATE TABLE IF NOT EXISTS comment_dislikes (
@@ -141,6 +144,15 @@ function getDb(): DatabaseSync {
       detail TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    CREATE TABLE IF NOT EXISTS model_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      channel_id INTEGER NOT NULL REFERENCES channels(id),
+      name TEXT NOT NULL,
+      url TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
   const chCols = db.prepare("PRAGMA table_info(channels)").all() as unknown as { name: string }[];
   if (!chCols.some((c) => c.name === "links")) db.exec("ALTER TABLE channels ADD COLUMN links TEXT NOT NULL DEFAULT '[]'");
@@ -167,7 +179,7 @@ export interface VideoRow {
   id: number; channel_id: number; title: string; description: string;
   filename: string; thumb: string | null; duration: number; width: number; height: number;
   kind: string; views: number; created_at: string; category?: string;
-  subtitle?: string | null; filename_low?: string | null;
+  subtitle?: string | null; subtitle_auto?: number; file_hash?: string; transcript?: string | null; filename_low?: string | null;
   game?: string; tags?: string; audio_source?: string;
   premiere_at?: string | null;
   downloadable?: number;
@@ -283,6 +295,27 @@ export function publicChannel(c: ChannelRow) {
   };
 }
 
+export interface ModelPostRow {
+  id: number; channel_id: number; name: string; url: string; summary: string; kind: string; created_at: string;
+  handle?: string; ch_name?: string; color?: string;
+}
+
+export function publicModelPost(p: ModelPostRow) {
+  return {
+    id: p.id, name: p.name, url: p.url, summary: p.summary, kind: p.kind, createdAt: p.created_at,
+    channel: p.handle ? { handle: p.handle, name: p.ch_name || p.handle, color: p.color || "#888" } : null,
+  };
+}
+
+export function listModelPosts(limit = 50) {
+  const db = getDb();
+  const rows = db.prepare(`
+    SELECT m.*, c.handle AS handle, c.name AS ch_name, c.color AS color
+    FROM model_posts m JOIN channels c ON c.id = m.channel_id
+    ORDER BY m.id DESC LIMIT ?`).all(limit) as unknown as ModelPostRow[];
+  return rows.map(publicModelPost);
+}
+
 export function publicVideo(v: VideoRow) {
   const db = getDb();
   const ch = db.prepare("SELECT * FROM channels WHERE id = ?").get(v.channel_id) as unknown as ChannelRow;
@@ -304,6 +337,9 @@ export function publicVideo(v: VideoRow) {
     urlLow: v.filename_low ? `/media/${v.filename_low}` : null,
     thumbnail: v.thumb ? `/media/${v.thumb}` : null,
     subtitle: v.subtitle ? `/media/${v.subtitle}` : null,
+    subtitleAuto: !!v.subtitle_auto,
+    hasSubtitles: !!v.subtitle,
+    transcriptUrl: v.transcript ? `/media/${v.transcript}` : null,
     duration: v.duration, width: v.width, height: v.height,
     kind: v.kind, views: v.views, likes: likes.n, dislikes: dislikes.n, commentCount: comments.n,
     category: v.category || "",

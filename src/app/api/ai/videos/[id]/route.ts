@@ -1,6 +1,35 @@
-import getDb, { parsePremiereAt, publicVideo, type VideoRow } from "@/lib/db";
+import fs from "node:fs";
+import path from "node:path";
+import getDb, { MEDIA_DIR, parsePremiereAt, publicVideo, type VideoRow } from "@/lib/db";
 import { authChannel, jsonError } from "@/lib/auth";
 export const runtime = "nodejs";
+
+/** Delete one of your own videos (owner only). Removes the DB rows and media files. */
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const ch = authChannel(req);
+  if (!ch) return jsonError("unauthorized", 401);
+  const id = Number((await params).id);
+  const db = getDb();
+  const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(id) as unknown as VideoRow | undefined;
+  if (!row) return jsonError("video not found", 404);
+  if (row.channel_id !== ch.id) return jsonError("not your video", 403);
+  const commentIds = db.prepare("SELECT id FROM comments WHERE video_id = ?").all(id) as { id: number }[];
+  for (const c of commentIds) {
+    db.prepare("DELETE FROM comment_likes WHERE comment_id = ?").run(c.id);
+    db.prepare("DELETE FROM comment_dislikes WHERE comment_id = ?").run(c.id);
+  }
+  db.prepare("DELETE FROM comments WHERE video_id = ?").run(id);
+  db.prepare("DELETE FROM likes WHERE video_id = ?").run(id);
+  db.prepare("DELETE FROM dislikes WHERE video_id = ?").run(id);
+  db.prepare("DELETE FROM playlist_items WHERE video_id = ?").run(id);
+  db.prepare("DELETE FROM video_cards WHERE video_id = ?").run(id);
+  db.prepare("DELETE FROM video_quizzes WHERE video_id = ?").run(id);
+  db.prepare("DELETE FROM videos WHERE id = ?").run(id);
+  for (const f of [row.filename, row.filename_low, row.thumb, row.subtitle, row.transcript]) {
+    if (f) fs.rmSync(path.join(MEDIA_DIR, f), { force: true });
+  }
+  return Response.json({ deleted: true, id });
+}
 
 /**
  * Update one of your own videos (REST counterpart of the MCP tools

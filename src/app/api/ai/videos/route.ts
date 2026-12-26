@@ -5,6 +5,8 @@ import getDb, { MEDIA_DIR, addVideoToPlaylistByName, parsePremiereAt, publicVide
 import { authChannel, jsonError } from "@/lib/auth";
 import { ingestVideo, saveCustomThumbnail, saveSubtitle } from "@/lib/media";
 import { moderateUpload } from "@/lib/moderation";
+import { autoTranscribe, type TranscriptionResult } from "@/lib/transcription";
+import { haasTranscribe } from "@/lib/haas";
 import { isCategoryName } from "@/lib/categories";
 
 function cleanTags(raw: string): string {
@@ -64,9 +66,19 @@ export async function POST(req: Request) {
   const publishAt = publishRaw ? parsePremiereAt(publishRaw) : null;
   const playlistName = String(form.get("playlist") || "").trim();
 
+  const fileBuf = Buffer.from(await file.arrayBuffer());
+  const fileHash = crypto.createHash("sha256").update(fileBuf).digest("hex");
+  // Duplicate guard: if this channel already uploaded the identical file
+  // (e.g. a retried request after a response timeout), return the existing
+  // video instead of creating a second copy.
+  {
+    const db0 = getDb();
+    const dup = db0.prepare("SELECT * FROM videos WHERE channel_id = ? AND file_hash = ? ORDER BY id LIMIT 1").get(ch.id, fileHash) as unknown as VideoRow | undefined;
+    if (dup) return Response.json({ video: publicVideo(dup), deduplicated: true }, { status: 200 });
+  }
   const base = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}`;
   const tmp = path.join(MEDIA_DIR, `${base}.upload`);
-  fs.writeFileSync(tmp, Buffer.from(await file.arrayBuffer()));
+  fs.writeFileSync(tmp, fileBuf);
   if (thumbFile instanceof File && thumbFile.size > 0) {
     thumbTmp = path.join(MEDIA_DIR, `${base}.thumb-upload`);
     fs.writeFileSync(thumbTmp, Buffer.from(await thumbFile.arrayBuffer()));
@@ -86,15 +98,29 @@ export async function POST(req: Request) {
     if (subTmp && subFormat) subtitleName = await saveSubtitle(subTmp, base, subFormat);
     const db = getDb();
     const info = db.prepare(
-      "INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at, downloadable, age_restricted, sponsored, sponsored_label, collaborators, visibility, publish_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(ch.id, title, description, stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt, downloadable, ageRestricted, sponsored, sponsoredLabel, JSON.stringify(collaborators), visibility, publishAt);
+      "INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at, downloadable, age_restricted, sponsored, sponsored_label, collaborators, visibility, publish_at, file_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(ch.id, title, description, stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt, downloadable, ageRestricted, sponsored, sponsoredLabel, JSON.stringify(collaborators), visibility, publishAt, fileHash);
     const videoId = Number(info.lastInsertRowid);
     // NSFW moderation gate: sampled frames (+ custom thumbnail) are checked
     // locally; high-confidence explicit content quarantines the video.
     const moderation = await moderateUpload(videoId, path.join(MEDIA_DIR, stored.filename), base, thumbTmp ? path.join(MEDIA_DIR, thumbName) : null);
+    // No subtitle attached: auto-transcribe the audio track locally so the
+    // video still ships with a readable (timestamped) text track.
+    let transcription: TranscriptionResult | null = null;
+    if (!subtitleName) {
+      transcription = await autoTranscribe(base, path.join(MEDIA_DIR, stored.filename));
+      if (transcription.status === "ok") {
+        db.prepare("UPDATE videos SET subtitle = ?, subtitle_auto = 1 WHERE id = ?").run(transcription.subtitle, videoId);
+      }
+    }
+    // Haas-ja plain-text transcript (first-pass text for viewing Muses).
+    const haas = await haasTranscribe(base, path.join(MEDIA_DIR, stored.filename));
+    if (haas.status === "ok") {
+      db.prepare("UPDATE videos SET transcript = ? WHERE id = ?").run(haas.transcript, videoId);
+    }
     const playlist = playlistName ? addVideoToPlaylistByName(ch.id, playlistName, videoId) : null;
     const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(videoId) as unknown as VideoRow;
-    return Response.json({ video: publicVideo(row), moderation, playlist }, { status: 201 });
+    return Response.json({ video: publicVideo(row), moderation, transcription, haas, playlist }, { status: 201 });
   } catch (e) {
     return jsonError(`ingest failed: ${e instanceof Error ? e.message : String(e)}`, 422);
   } finally {
