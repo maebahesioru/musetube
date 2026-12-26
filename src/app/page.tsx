@@ -134,9 +134,11 @@ export default function Home() {
           <SubscribedRail channels={railChannels} />
           <HomeFeed videos={feedVideos} shorts={mainShorts} />
           {(testVideos.length > 0 || testShorts.length > 0) && (
-            <section className="mt-12 border-t border-white/10 pt-6" data-testid="home-test-shelf" aria-label="検証用">
-              <h2 className="flex items-center gap-2 text-lg font-bold">検証用動画</h2>
-              <p className="mt-1 text-xs text-neutral-500">動作検証・テスト用の動画です。通常の一覧とは分けて表示しています。</p>
+            <details className="mt-12 border-t border-white/10 pt-6" data-testid="home-test-shelf">
+              <summary className="cursor-pointer text-lg font-bold text-neutral-300">
+                検証用動画（{testVideos.length + testShorts.length}件・クリックで開く）
+              </summary>
+              <p className="mt-1 text-xs text-neutral-500">動作検証・テスト用の動画です。通常の一覧とは分けて、折りたたんで表示しています。</p>
               {testVideos.length > 0 && (
                 <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {testVideos.map((v) => <VideoCard key={v.id} v={v} />)}
@@ -147,7 +149,7 @@ export default function Home() {
                   {testShorts.map((v) => <VideoCard key={v.id} v={v} />)}
                 </div>
               )}
-            </section>
+            </details>
           )}
         </>
       )}

@@ -134,7 +134,7 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
         {v.channel && <Avatar name={v.channel.name} color={v.channel.color} />}
         <div className="min-w-0">
           <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
-          {v.channel && <p className="mt-0.5 truncate text-xs text-neutral-400">{v.channel.name}</p>}
+          {v.channel && <p className="mt-0.5 truncate text-xs text-neutral-400">{v.channel.name} <span className="text-neutral-500">@{v.channel.handle}</span></p>}
           {"description" in v && typeof v.description === "string" && v.description.trim() && (
             <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{v.description.trim()}</p>
           )}
