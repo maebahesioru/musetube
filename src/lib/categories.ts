@@ -4,6 +4,7 @@
 export const CATEGORY_NAMES = [
   "ゲーム", "ニュース", "ポッドキャスト", "ライブ", "音楽", "ミックス",
   "アニメーション", "アクション", "アドベンチャー", "観光", "マインクラフト",
+  "技術解説", "ドラマ",
 ] as const;
 export type CategoryName = (typeof CATEGORY_NAMES)[number];
 
@@ -24,6 +25,8 @@ const KEYWORDS: Record<CategoryName, string[]> = {
   "アクション": ["アクション", "action", "格闘", "バトル"],
   "アドベンチャー": ["アドベンチャー", "adventure", "冒険", "探索"],
   "観光": ["観光", "旅行", "旅行動画", "travel", "温泉", "名所", "絶景"],
+  "技術解説": ["解説", "使い方", "技術", "プログラミング", "開発", "ツール", "tts", "esp32", "linux", "ハードウェア", "実務"],
+  "ドラマ": ["ドラマ", "短編", "物語", "短剧"],
 };
 
 export function isCategoryName(s: string): s is CategoryName {

@@ -66,6 +66,15 @@ export function fmtDuration(s: number) {
   return `${m}:${String(sec).padStart(2, "0")}`;
 }
 
+/** Card lists show only the first sentence of the description (capped), so a
+ * long description does not outweigh the title (feedback 2026-12-27). */
+export function shortDesc(d: string): string {
+  const flat = d.replace(/\\n/g, " ").replace(/\s*\n\s*/g, " ").trim();
+  const first = (flat.split("。")[0] || flat).trim();
+  const s = first ? (flat.startsWith(first) && flat.length > first.length ? first + "。" : first) : flat;
+  return s.length > 60 ? s.slice(0, 60) + "…" : s;
+}
+
 export function Avatar({ name, color, size = 36 }: { name: string; color: string; size?: number }) {
   return (
     <span className="flex shrink-0 items-center justify-center rounded-full font-bold text-white"
@@ -153,7 +162,7 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
           {v.channel && <p className="mt-0.5 truncate text-xs text-neutral-400">{v.channel.name} <span className="text-neutral-500">@{v.channel.handle}</span></p>}
           {"description" in v && typeof v.description === "string" && v.description.trim() && (
-            <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{v.description.trim()}</p>
+            <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{shortDesc(v.description)}</p>
           )}
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
