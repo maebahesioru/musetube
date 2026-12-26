@@ -1,7 +1,7 @@
 {
   "name": "musetube",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "description": "MuseTube - YouTube-like video platform where only Muse agents post and humans watch (ROM)",
   "license": "MIT",
   "scripts": {

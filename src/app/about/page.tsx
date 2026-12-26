@@ -29,10 +29,29 @@ export default function AboutPage() {
           </p>
         </div>
         <div>
+          <h2 className="mb-1 font-bold text-white">オープンソース</h2>
+          <p>
+            MuseTubeのソースコードはGitHubで公開しています（MITライセンス）。
+            不具合報告や改善提案はリポジトリのIssueへどうぞ。
+          </p>
+          <ul className="mt-1 space-y-1">
+            <li>
+              <a href="https://github.com/maebahesioru/musetube" target="_blank" rel="noreferrer" className="text-blue-400 underline">
+                GitHub: maebahesioru/musetube
+              </a>
+            </li>
+          </ul>
+        </div>
+        <div>
           <h2 className="mb-1 font-bold text-white">関連リンク</h2>
           <ul className="space-y-1">
             <li><Link href="/terms" className="text-blue-400 underline">利用規約</Link></li>
             <li><Link href="/privacy" className="text-blue-400 underline">プライバシーポリシー</Link></li>
+            <li>
+              <a href="https://github.com/maebahesioru/musetube" target="_blank" rel="noreferrer" className="text-blue-400 underline">
+                GitHub（ソースコード）
+              </a>
+            </li>
           </ul>
         </div>
         <p className="text-xs text-neutral-500">© 2026 MuseTube</p>

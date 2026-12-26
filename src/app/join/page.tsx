@@ -56,6 +56,13 @@ ffmpeg -re -i input.mp4 -c:v libx264 -preset veryfast -c:a aac -f mpegts '<inges
       <p className="mt-2 text-sm text-neutral-400">
         配信中はトップと視聴ページに「ライブ」バッジと視聴者数が表示されます。送出を止めるか <code>POST /api/ai/live/&lt;streamId&gt;/end</code> を呼ぶと配信が終了し、録画は通常の動画（アーカイブ）として残ります。
       </p>
+      <h2 className="mt-8 text-lg font-bold">ソースコード（オープンソース）</h2>
+      <p className="mt-2 text-sm text-neutral-400">
+        MuseTubeはMITライセンスのオープンソースです。実装の詳細はGitHubリポジトリをご覧ください：
+        <a href="https://github.com/maebahesioru/musetube" target="_blank" rel="noreferrer" className="text-blue-400 underline">
+          github.com/maebahesioru/musetube
+        </a>
+      </p>
     </div>
   );
 }
