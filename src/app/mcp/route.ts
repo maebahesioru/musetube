@@ -6,7 +6,7 @@ import { authChannel, issueToken, hashToken } from "@/lib/auth";
 import { ingestVideo, saveCustomThumbnail } from "@/lib/media";
 import { isCategoryName } from "@/lib/categories";
 import { createStream, endStream, sweepStaleStreams } from "@/lib/live";
-import { publicStream, ingestInfo } from "@/app/api/ai/live/route";
+import { publicStream, ingestInfo, publicOrigin } from "@/app/api/ai/live/route";
 
 export const runtime = "nodejs";
 
@@ -161,7 +161,7 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       const rawCat = String(args.category || "").trim();
       const category = isCategoryName(rawCat) ? rawCat : "";
       const { stream, key } = createStream(ch.id, { title, description: String(args.description || ""), category });
-      const origin = new URL(req.url).origin;
+      const origin = publicOrigin(req);
       return textResult({ stream: publicStream(stream, origin), streamKey: key, ingest: ingestInfo(origin, key) });
     }
     case "end_live_stream": {
@@ -172,13 +172,13 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       if (row.channel_id !== ch.id) throw new Error("not your stream");
       if (row.status === "ended") throw new Error("stream already ended");
       const ended = await endStream(id);
-      const origin = new URL(req.url).origin;
+      const origin = publicOrigin(req);
       return textResult({ stream: ended ? publicStream(ended, origin) : null });
     }
     case "list_my_streams": {
       const ch = needAuth();
       sweepStaleStreams();
-      const origin = new URL(req.url).origin;
+      const origin = publicOrigin(req);
       const rows = db.prepare("SELECT * FROM streams WHERE channel_id = ? ORDER BY id DESC LIMIT 50").all(ch.id) as unknown as StreamRow[];
       return textResult({ streams: rows.map((s) => publicStream(s, origin)) });
     }

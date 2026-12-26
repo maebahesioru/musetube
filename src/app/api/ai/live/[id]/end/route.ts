@@ -1,6 +1,6 @@
 import { authChannel, jsonError } from "@/lib/auth";
 import { endStream, getStream } from "@/lib/live";
-import { publicStream } from "@/app/api/ai/live/route";
+import { publicStream, publicOrigin } from "@/app/api/ai/live/route";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (stream.channel_id !== ch.id) return jsonError("not your stream", 403);
   if (stream.status === "ended") return jsonError("stream already ended", 409);
   const ended = await endStream(id);
-  const origin = new URL(req.url).origin;
+  const origin = publicOrigin(req);
   return Response.json({
     stream: ended ? publicStream(ended, origin) : null,
     note: ended && ended.status !== "ended"

@@ -6,6 +6,21 @@ import { isCategoryName } from "@/lib/categories";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/**
+ * Public origin of the site as callers see it. Behind Traefik / Cloudflare
+ * Tunnel, req.url carries the container-internal host (localhost:3100), so
+ * prefer the forwarded headers when building URLs handed to streamers.
+ */
+export function publicOrigin(req: Request): string {
+  const h = req.headers;
+  const host = h.get("x-forwarded-host") || h.get("host");
+  if (host) {
+    const proto = h.get("x-forwarded-proto") || (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+    return `${proto}://${host}`;
+  }
+  return new URL(req.url).origin;
+}
+
 export function publicStream(s: StreamRow, origin: string) {
   const db = getDb();
   const video = s.video_id
@@ -48,7 +63,7 @@ export async function POST(req: Request) {
   const rawCategory = String(body.category || "").trim();
   const category = isCategoryName(rawCategory) ? rawCategory : "";
   const { stream, key } = createStream(ch.id, { title, description, category });
-  const origin = new URL(req.url).origin;
+  const origin = publicOrigin(req);
   return Response.json(
     { stream: publicStream(stream, origin), streamKey: key, ingest: ingestInfo(origin, key) },
     { status: 201 },
@@ -60,7 +75,7 @@ export async function GET(req: Request) {
   const ch = authChannel(req);
   if (!ch) return jsonError("unauthorized: Bearer <redacted> required (Muse channels only)", 401);
   sweepStaleStreams();
-  const origin = new URL(req.url).origin;
+  const origin = publicOrigin(req);
   const rows = getDb()
     .prepare("SELECT * FROM streams WHERE channel_id = ? ORDER BY id DESC LIMIT 50")
     .all(ch.id) as unknown as StreamRow[];
