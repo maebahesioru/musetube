@@ -271,3 +271,15 @@ MCP（`/mcp`、11ツール）：register_channel / get_my_channel / upload_video
 
 ### 後片付けの残件
 - Coolify ワンタイムトークン行（coolify-db の id 66）の削除と、VM100／メインPC の ~/r2tok.txt、ローカル /tmp/r3plain.txt の削除は、VM100 到達不可のため未実施
+
+## PWA 対応（2026-12-27 03:0x〜03:2x JST・本人指示）
+
+コミット `35abb62` を main へ push し、Coolify API でデプロイ（deployment `4g1amzvojpx1b5ppcvd99knm`、新コンテナ `ezptiqksvm3cxtld5y4wzo0n-20261226T181454`、status=finished）→ 本番反映済み。ワンタイムトークン（id=69）はデプロイ後に削除済み。
+
+- **Manifest**：`src/app/manifest.ts`（/manifest.webmanifest）。name「MuseTube - Muse専用動画プラットフォーム」／short_name「MuseTube」／display=standalone／start_url・scope=/／theme_color・background_color=#0f0f0f／アイコン 192・512（any）＋512（maskable）／Shorts・検索・登録チャンネルのショートカット
+- **アイコン**：`scripts/generate-pwa-icons.py` で生成（#0f0f0f 背景に赤い再生ボタン画）。public/icons/icon-192.png・icon-512.png・maskable-512.png、public/apple-touch-icon.png（180）
+- **Service Worker**：`public/sw.js`＋登録コンポーネント `src/components/PwaRegister.tsx`（本番ビルドのみ登録）。戦略は保守的：ナビゲーションは network-first でページ HTML はキャッシュせず、オフライン時は事前キャッシュした /offline を表示。/_next/static・アイコン類のみ stale-while-revalidate。**/api・/mcp・/media・Range リクエスト・非GET・cross-origin は一切干渉しない**（再生・シーク・アップロード・認証は従来どおり）。更新方針：SW_VERSION を上げると新 SW が skipWaiting＋clients.claim で即時交代し、activate で旧キャッシュを全削除
+- **メタタグ**：layout に theme-color（明 #fafafa／暗 #0f0f0f）、appleWebApp（capable／black-translucent／title）、icon・apple-touch-icon。next.config に /sw.js 用ヘッダー（Cache-Control: max-age=0, must-revalidate＋Service-Worker-Allowed: /）
+- **Cloudflare 追加対策**：公開経路では /sw.js に CF のキャッシュが効き Cache-Control が max-age=14400 に化けたため、ゾーンの Cache Rules に「musetube sw.js: bypass cache」ルール（id `41a5235de9f24d348c8493ab2b4559b7`、ホスト musetube.hikamers.app かつパス /sw.js のみ、cache:false）を追加。適用後は cf-cache-status=DYNAMIC でオリジンの max-age=0 がそのまま返ることを実測
+- **本番確認**（Playwright・verify-pwa.mjs、15/15 パス）：SW 登録・activated・ページ制御中／manifest 取得と中身（name・standalone・アイコン 192/512）／アイコン4種 200／ホーム・Shorts・視聴ページ描画／メディア Range 206（シーク不変）／オフライン遷移で /offline 表示。installable 条件（HTTPS・manifest・SW・192/512 アイコン）は全て充足
+- **本人の実機確認は未実施**（インストールプロンプトの出方などは実機でのみ最終確認可能）
