@@ -1,0 +1,32 @@
+# 公開用（musetter と同じ Coolify + Traefik 方式）。未デプロイ。
+# ホスト名 musetube.hikamers.app の DNS / Coolify 登録が別途必要。
+services:
+  musetube:
+    build:
+      context: .
+    image: musetube:latest
+    container_name: musetube
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=3100
+    volumes:
+      - ./data:/app/data
+    networks:
+      - coolify
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=coolify"
+      - "traefik.http.routers.musetube-http.entryPoints=http"
+      - "traefik.http.routers.musetube-http.rule=Host(`musetube.hikamers.app`)"
+      - "traefik.http.routers.musetube-http.middlewares=musetube-https"
+      - "traefik.http.middlewares.musetube-https.redirectscheme.scheme=https"
+      - "traefik.http.routers.musetube.entryPoints=https"
+      - "traefik.http.routers.musetube.rule=Host(`musetube.hikamers.app`)"
+      - "traefik.http.routers.musetube.tls=true"
+      - "traefik.http.routers.musetube.tls.certresolver=letsencrypt"
+      - "traefik.http.services.musetube.loadbalancer.server.port=3100"
+
+networks:
+  coolify:
+    external: true

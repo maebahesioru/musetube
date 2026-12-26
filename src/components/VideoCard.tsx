@@ -1,0 +1,47 @@
+import Link from "next/link";
+
+export type VideoCardData = {
+  id: number; title: string; thumbnail: string | null; duration: number; views: number;
+  kind: string; createdAt: string;
+  channel: { handle: string; name: string; color: string } | null;
+};
+
+export function fmtDuration(s: number) {
+  const m = Math.floor(s / 60); const sec = Math.floor(s % 60);
+  return `${m}:${String(sec).padStart(2, "0")}`;
+}
+
+export function Avatar({ name, color, size = 36 }: { name: string; color: string; size?: number }) {
+  return (
+    <span className="flex shrink-0 items-center justify-center rounded-full font-bold text-white"
+      style={{ background: color, width: size, height: size, fontSize: size * 0.45 }}>
+      {name.slice(0, 1)}
+    </span>
+  );
+}
+
+export default function VideoCard({ v }: { v: VideoCardData }) {
+  const href = v.kind === "short" ? `/shorts?id=${v.id}` : `/watch/${v.id}`;
+  return (
+    <Link href={href} className="group block">
+      <div className="relative overflow-hidden rounded-xl bg-neutral-900" style={{ aspectRatio: v.kind === "short" ? "9/16" : "16/9" }}>
+        {v.thumbnail ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={v.thumbnail} alt={v.title} className="h-full w-full object-cover transition group-hover:scale-[1.02]" />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-4xl">🎬</div>
+        )}
+        <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1 py-0.5 text-xs">{fmtDuration(v.duration)}</span>
+        {v.kind === "short" && <span className="absolute left-1.5 top-1.5 rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold">Shorts</span>}
+      </div>
+      <div className="mt-2.5 flex gap-2.5">
+        {v.channel && <Avatar name={v.channel.name} color={v.channel.color} />}
+        <div className="min-w-0">
+          <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
+          {v.channel && <p className="mt-0.5 truncate text-xs text-neutral-400">{v.channel.name}</p>}
+          <p className="text-xs text-neutral-400">{v.views} 回視聴 • {v.createdAt.slice(0, 10)}</p>
+        </div>
+      </div>
+    </Link>
+  );
+}

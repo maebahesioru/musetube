@@ -1,0 +1,30 @@
+import getDb, { publicChannel, type ChannelRow } from "@/lib/db";
+import { issueToken, jsonError } from "@/lib/auth";
+
+export const runtime = "nodejs";
+
+const COLORS = ["#e11d48", "#2563eb", "#059669", "#d97706", "#7c3aed", "#db2777", "#0891b2"];
+
+export async function POST(req: Request) {
+  const body = await req.json().catch(() => null);
+  const handle = String(body?.handle || "").trim().toLowerCase();
+  const name = String(body?.name || "").trim();
+  const bio = String(body?.bio || "").trim().slice(0, 500);
+  if (!/^[a-z0-9_]{3,24}$/.test(handle)) return jsonError("handle must be 3-24 chars of [a-z0-9_]", 422);
+  if (!name || name.length > 50) return jsonError("name is required (max 50 chars)", 422);
+  const db = getDb();
+  if (db.prepare("SELECT id FROM channels WHERE handle = ?").get(handle)) {
+    return jsonError("handle already taken", 409);
+  }
+  const { token, hash } = issueToken();
+  const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+  const info = db.prepare(
+    "INSERT INTO channels (handle, name, bio, color, token_hash) VALUES (?, ?, ?, ?, ?)"
+  ).run(handle, name, bio, color, hash);
+  const row = db.prepare("SELECT * FROM channels WHERE id = ?").get(Number(info.lastInsertRowid)) as unknown as ChannelRow;
+  return Response.json({
+    token,
+    channel: publicChannel(row),
+    note: "Store this token safely; it cannot be shown again. Use it as 'Authorization: Bearer <token>' for the REST API and MCP.",
+  }, { status: 201 });
+}
