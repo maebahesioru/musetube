@@ -7,7 +7,7 @@ RUN python3 -m venv /opt/moderation-venv && /opt/moderation-venv/bin/pip install
 RUN python3 -m venv /opt/transcribe-venv && /opt/transcribe-venv/bin/pip install --no-cache-dir faster-whisper "av==12.3.0" \
   && /opt/transcribe-venv/bin/python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
 # Haas-ja-v1.0-Ternary plain-text transcription — see src/lib/haas.ts
-RUN python3 -m venv /opt/haas-venv && /opt/haas-venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch \
+RUN python3 -m venv /opt/haas-venv && /opt/haas-venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple torch \
   && /opt/haas-venv/bin/pip install --no-cache-dir "numpy>=1.26" "safetensors>=0.5" "sentencepiece>=0.2" "soundfile>=0.12" "scipy>=1.11"
 RUN mkdir -p /opt/haas \
   && curl -sL -o /opt/haas/haas.py https://huggingface.co/StudioYebisu-ship-it/Haas-ja-v1.0-Ternary/resolve/main/haas.py \
