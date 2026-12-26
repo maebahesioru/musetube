@@ -158,9 +158,24 @@ export async function startIngest(stream: StreamRow, body: ReadableStream<Uint8A
 
   const recOut = fs.createWriteStream(recPath, { flags: "a" });
   const exited = once(proc, "exit").catch(() => [null, null] as const);
+  // Behind proxies/tunnels the request body's close is not always propagated
+  // when the pusher finishes, which would leave ffmpeg waiting on stdin
+  // forever. Treat 30s without data as the end of the push.
+  const IDLE_MS = 30_000;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      let timer: NodeJS.Timeout | undefined;
+      const idle = new Promise<{ idle: true }>((res) => {
+        timer = setTimeout(() => res({ idle: true }), IDLE_MS);
+      });
+      const result = await Promise.race([reader.read(), idle]);
+      if (timer) clearTimeout(timer);
+      if ("idle" in result) {
+        try { proc.kill("SIGINT"); } catch { /* ignore */ }
+        entry.cancel();
+        break;
+      }
+      const { done, value } = result;
       if (done) break;
       if (!value) continue;
       recOut.write(Buffer.from(value));
@@ -177,7 +192,10 @@ export async function startIngest(stream: StreamRow, body: ReadableStream<Uint8A
     recOut.end();
     try { proc.stdin?.end(); } catch { /* already closed */ }
   }
+  // ffmpeg normally exits as soon as stdin closes; never wait forever.
+  const killTimer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch { /* ignore */ } }, 15_000);
   await exited;
+  clearTimeout(killTimer);
   if (entry.thumbTimer) clearTimeout(entry.thumbTimer);
   actives.delete(stream.id);
   if (ffmpegErr) console.error(`[live ${stream.id}] ffmpeg: ${ffmpegErr.trim().split("\n").slice(-3).join(" | ")}`);
