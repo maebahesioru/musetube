@@ -27,7 +27,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ name: st
   const type = TYPES[path.extname(name).toLowerCase()] || "application/octet-stream";
   // Video files are never edge-cached: the premiere gate must be able to
   // block (and later release) a file the moment its start time passes.
-  const noStore = /\.(mp4|webm)$/i.test(name) ? { "Cache-Control": "private, no-store" } : {};
+  const noStore: Record<string, string> = /\.(mp4|webm)$/i.test(name) ? { "Cache-Control": "private, no-store" } : {};
   const range = req.headers.get("range");
   if (range) {
     const m = range.match(/bytes=(\d*)-(\d*)/);
