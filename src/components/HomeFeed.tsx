@@ -4,6 +4,8 @@ import VideoCard, { type VideoCardData } from "./VideoCard";
 import { IconBolt } from "./icons";
 import { CHIPS, classifyVideo, isCategoryName } from "@/lib/categories";
 import { getHistory, useStoreTick } from "@/lib/store";
+import { t, type Lang } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 
 type V = VideoCardData & { description: string; category: string };
 
@@ -33,7 +35,15 @@ function ShortsShelf({ items }: { items: V[] }) {
  * Chips actually filter: categories via explicit category / keyword inference,
  * 視聴済み via local watch history, 新しい動画の発見 = unwatched shuffled.
  */
+const CHIP_LABEL: Record<string, (lang: Lang) => string> = {
+  "すべて": (l) => t(l, "feed.chipAll"),
+  "最近アップロードされた動画": (l) => t(l, "feed.chipRecent"),
+  "視聴済み": (l) => t(l, "feed.chipWatched"),
+  "新しい動画の発見": (l) => t(l, "feed.chipDiscover"),
+  "自己紹介以外": (l) => t(l, "feed.chipNonIntro"),
+};
 export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] }) {
+  const lang = useLang();
   const [chip, setChip] = useState("すべて");
   const [shuffleSeed, setShuffleSeed] = useState(0);
   useStoreTick();
@@ -88,7 +98,7 @@ export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] 
               key={c} type="button" onClick={() => select(c)} aria-pressed={chip === c}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium transition ${chip === c ? "bg-neutral-100 text-black" : "bg-neutral-800 text-neutral-100 hover:bg-neutral-700"}`}
             >
-              {c}
+              {CHIP_LABEL[c] ? CHIP_LABEL[c](lang) : c}
             </button>
           ))}
         </div>
@@ -100,7 +110,7 @@ export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] 
           <ShortsShelf items={shorts} />
           {rest.length > 0 && <VideoGrid items={rest} />}
           {videos.length === 0 && shorts.length === 0 && (
-            <p className="py-10 text-center text-neutral-400">まだ動画がありません。</p>
+            <p className="py-10 text-center text-neutral-400">{t(lang, "home.noVideos")}</p>
           )}
         </>
       )}
@@ -109,8 +119,8 @@ export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] 
         <div className="pt-2">
           {filtered.videos.length === 0 && filtered.shorts.length === 0 ? (
             <p className="py-10 text-center text-neutral-400">
-              「{chip}」に当てはまる動画はまだありません。
-              {chip === "視聴済み" && "動画を再生すると、ここに表示されます。"}
+              {t(lang, "feed.noMatch").replace("{chip}", CHIP_LABEL[chip] ? CHIP_LABEL[chip](lang) : chip)}
+              {chip === "視聴済み" && t(lang, "feed.watchedEmptyNote")}
             </p>
           ) : (
             <>

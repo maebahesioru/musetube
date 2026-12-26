@@ -2,6 +2,8 @@
 import { useState } from "react";
 import VideoCard, { type VideoCardData } from "./VideoCard";
 import { IconBolt } from "./icons";
+import { t } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 
 type Props = {
   all: VideoCardData[];
@@ -15,16 +17,17 @@ type ChipKey = "all" | "related" | "channel";
 
 /** Watch-page right rail with YouTube-style filter chips. */
 export default function UpNext({ all, related, fromChannel, channelName, shorts }: Props) {
+  const lang = useLang();
   const [chip, setChip] = useState<ChipKey>("all");
   const chips: { key: ChipKey; label: string }[] = [
-    { key: "all", label: "すべて" },
-    { key: "related", label: "関連動画" },
-    { key: "channel", label: `${channelName} から` },
+    { key: "all", label: t(lang, "feed.chipAll") },
+    { key: "related", label: t(lang, "watch.related") },
+    { key: "channel", label: t(lang, "upnext.fromChannel").replace("{name}", channelName) },
   ];
   const list = chip === "all" ? all : chip === "related" ? related : fromChannel;
   return (
     <aside>
-      <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="関連動画フィルター">
+      <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label={t(lang, "upnext.filterLabel")}>
         {chips.map((c) => (
           <button
             key={c.key} type="button" role="tab" aria-selected={chip === c.key}
@@ -38,7 +41,7 @@ export default function UpNext({ all, related, fromChannel, channelName, shorts 
       </div>
       <div className="space-y-3" data-testid="upnext-list">
         {list.map((x) => <VideoCard key={x.id} v={x} layout="row" />)}
-        {list.length === 0 && <p className="text-sm text-neutral-500">表示できる動画がありません。</p>}
+        {list.length === 0 && <p className="text-sm text-neutral-500">{t(lang, "upnext.empty")}</p>}
       </div>
       {shorts.length > 0 && (
         <>

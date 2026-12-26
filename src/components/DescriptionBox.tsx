@@ -4,6 +4,8 @@ import Link from "next/link";
 import { IconGamepad, IconLink } from "./icons";
 import { RichText } from "./RichText";
 import { exactDateTime, timeAgo } from "@/lib/time";
+import { t } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 
 type Props = {
   views: number;
@@ -21,6 +23,7 @@ type Props = {
 /** YouTube-style description box: views/time header, expandable body,
  *  video details section, and channel links/buttons at the bottom. */
 export default function DescriptionBox(p: Props) {
+  const lang = useLang();
   const [expanded, setExpanded] = useState(false);
   const desc = p.description || "";
   const isLong = desc.length > 180 || desc.split("\n").length > 3;
@@ -31,7 +34,7 @@ export default function DescriptionBox(p: Props) {
       <p className="font-semibold">
         {p.isLive
           ? <>ライブ配信 • {p.views.toLocaleString("ja-JP")} 回視聴 • {exactDateTime(p.liveStartedAt || p.createdAt)} 開始</>
-          : <>{p.views.toLocaleString("ja-JP")} 回視聴&nbsp; {timeAgo(p.createdAt)}</>}
+          : <>{p.views.toLocaleString()} {t(lang, "common.views")}&nbsp; {timeAgo(p.createdAt)}</>}
       </p>
       {desc && (
         <div className="mt-1">
@@ -44,7 +47,7 @@ export default function DescriptionBox(p: Props) {
       )}
       {!expanded && (
         <button type="button" onClick={() => setExpanded(true)} data-testid="desc-expand" className="mt-1 font-semibold hover:underline">
-          {isLong ? "…もっと見る" : "詳細を見る"}
+          {isLong ? t(lang, "desc.more") : t(lang, "desc.detail")}
         </button>
       )}
       {(p.game || p.tags.length > 0) && (

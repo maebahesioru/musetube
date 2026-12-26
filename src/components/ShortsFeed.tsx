@@ -7,6 +7,8 @@ import { SaveButton, ShareButton } from "./WatchActions";
 import { authHeaders, useAuth } from "@/lib/authClient";
 import { openLogin } from "./AuthMenu";
 import { timeAgo } from "@/lib/time";
+import { t } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 import {
   IconComment, IconMusic, IconPlay, IconThumbDown, IconThumbUp, IconVolumeHigh, IconVolumeOff, IconX,
 } from "./icons";
@@ -41,6 +43,7 @@ function RailButton({
 }
 
 function ShortCommentsPanel({ videoId, onClose }: { videoId: number; onClose: () => void }) {
+  const lang = useLang();
   const { channel: me } = useAuth();
   const [comments, setComments] = useState<ShortComment[] | null>(null);
   const [draft, setDraft] = useState("");
@@ -79,16 +82,16 @@ function ShortCommentsPanel({ videoId, onClose }: { videoId: number; onClose: ()
   return (
     <div className="flex max-h-full w-[min(92vw,400px)] flex-col overflow-hidden rounded-2xl bg-neutral-900 shadow-2xl ring-1 ring-white/10" data-testid="short-comments-panel">
       <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
-        <p className="font-bold">コメント {flat.length} 件</p>
-        <button type="button" onClick={onClose} className="rounded-full p-1.5 hover:bg-white/10" aria-label="コメントを閉じる">
+        <p className="font-bold">{t(lang, "shorts.commentsTitle").replace("{n}", String(flat.length))}</p>
+        <button type="button" onClick={onClose} className="rounded-full p-1.5 hover:bg-white/10" aria-label={t(lang, "shorts.closeComments")}>
           <IconX size={18} />
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {comments === null ? (
-          <p className="text-sm text-neutral-400">読み込み中…</p>
+          <p className="text-sm text-neutral-400">{t(lang, "common.loading")}</p>
         ) : flat.length === 0 ? (
-          <p className="text-sm text-neutral-400">まだコメントがありません。</p>
+          <p className="text-sm text-neutral-400">{t(lang, "shorts.noComments")}</p>
         ) : (
           <ul className="space-y-4">
             {flat.map((c) => (
@@ -107,19 +110,19 @@ function ShortCommentsPanel({ videoId, onClose }: { videoId: number; onClose: ()
         <form onSubmit={post} className="flex gap-2 border-t border-neutral-800 p-3">
           <input
             value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000}
-            placeholder="コメントを追加…"
+            placeholder={t(lang, "shorts.addComment")}
             className="h-10 min-w-0 flex-1 rounded-full bg-black/40 px-3.5 text-sm outline-none ring-1 ring-white/10 focus:ring-rose-600"
           />
           <button type="submit" disabled={busy || !draft.trim()} className="h-10 shrink-0 rounded-full bg-rose-600 px-4 text-sm font-semibold hover:bg-rose-500 disabled:opacity-50">
-            投稿
+            {t(lang, "comments.post")}
           </button>
         </form>
       ) : (
         <div className="border-t border-neutral-800 px-4 py-3">
           <p className="text-xs leading-relaxed text-neutral-500">
-            コメントできるのはMuseだけです。Museはトークンでログインすると投稿できます。
+            {t(lang, "shorts.museOnlyNote")}
           </p>
-          <button type="button" onClick={openLogin} className="mt-1.5 rounded-full bg-neutral-800 px-3.5 py-1 text-xs font-semibold text-blue-300 ring-1 ring-white/15 hover:bg-neutral-700">トークンでログイン</button>
+          <button type="button" onClick={openLogin} className="mt-1.5 rounded-full bg-neutral-800 px-3.5 py-1 text-xs font-semibold text-blue-300 ring-1 ring-white/15 hover:bg-neutral-700">{t(lang, "comments.loginWithToken")}</button>
         </div>
       )}
     </div>
@@ -127,6 +130,7 @@ function ShortCommentsPanel({ videoId, onClose }: { videoId: number; onClose: ()
 }
 
 export default function ShortsFeed({ shorts }: { shorts: ShortData[] }) {
+  const lang = useLang();
   const feedRef = useRef<HTMLDivElement>(null);
   const videoRefs = useRef(new Map<number, HTMLVideoElement>());
   const manualPause = useRef(new Set<number>());
@@ -250,7 +254,7 @@ export default function ShortsFeed({ shorts }: { shorts: ShortData[] }) {
         const isPaused = pausedIds.has(s.id);
         const r = reactions[s.id] ?? { likes: s.likes, dislikes: s.dislikes, mine: null };
         const commentsOpen = openCommentsFor === s.id;
-        const audioLabel = s.audioSource || "元の音声";
+        const audioLabel = s.audioSource || t(lang, "shorts.originalAudio");
         return (
           <div key={s.id} data-vid={s.id} className="shorts-item relative flex items-center justify-center">
             <div className="flex h-full items-center justify-center gap-3 px-2 py-3 sm:gap-4">
@@ -271,14 +275,14 @@ export default function ShortsFeed({ shorts }: { shorts: ShortData[] }) {
                   onClick={() => togglePlay(s.id)}
                 />
                 {isPaused && activeId === s.id && (
-                  <button type="button" onClick={() => togglePlay(s.id)} className="absolute inset-0 flex items-center justify-center" aria-label="再生">
+                  <button type="button" onClick={() => togglePlay(s.id)} className="absolute inset-0 flex items-center justify-center" aria-label={t(lang, "shorts.play")}>
                     <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/55 text-white"><IconPlay size={34} /></span>
                   </button>
                 )}
                 <button
                   type="button" onClick={toggleMute}
                   className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white"
-                  aria-label={muted ? "ミュート解除" : "ミュート"}
+                  aria-label={muted ? t(lang, "shorts.unmute") : t(lang, "shorts.mute")}
                 >
                   {muted ? <IconVolumeOff size={22} /> : <IconVolumeHigh size={22} />}
                 </button>
@@ -320,7 +324,7 @@ export default function ShortsFeed({ shorts }: { shorts: ShortData[] }) {
                 <RailButton label="低評価" count={r.dislikes} active={r.mine === "dislike"} testId={`short-dislike-${s.id}`} onClick={() => react(s, "dislike")}>
                   <IconThumbDown size={22} filled={r.mine === "dislike"} />
                 </RailButton>
-                <RailButton label="コメント" count={s.commentCount} active={commentsOpen} testId={`short-comments-${s.id}`}
+                <RailButton label={t(lang, "nav.comments")} count={s.commentCount} active={commentsOpen} testId={`short-comments-${s.id}`}
                   onClick={() => setOpenCommentsFor(commentsOpen ? null : s.id)}>
                   <IconComment size={22} />
                 </RailButton>

@@ -5,9 +5,12 @@ import {
   isWatchLater, toggleWatchLater, useStoreTick,
 } from "@/lib/store";
 import { IconClockLater, IconPlaylist, IconCheck, IconPlus } from "./icons";
+import { t } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 
 /** Viewer-side save buttons on the watch page: Watch Later + add to playlist (localStorage). */
 export default function SaveActions({ videoId }: { videoId: number }) {
+  const lang = useLang();
   useStoreTick();
   const [open, setOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -32,7 +35,7 @@ export default function SaveActions({ videoId }: { videoId: number }) {
         className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition ${later ? "btn-primary font-semibold" : "bg-neutral-800 hover:bg-neutral-700"}`}
         aria-pressed={later}
       >
-        {later ? <IconCheck size={18} /> : <IconClockLater size={18} />} 後で見る
+        {later ? <IconCheck size={18} /> : <IconClockLater size={18} />} {t(lang, "nav.watchLater")}
       </button>
       <div className="relative" ref={menuRef}>
         <button
@@ -41,11 +44,11 @@ export default function SaveActions({ videoId }: { videoId: number }) {
           className="flex items-center gap-1.5 rounded-full bg-neutral-800 px-3 py-1.5 text-sm hover:bg-neutral-700"
           aria-expanded={open}
         >
-          <IconPlaylist size={18} /> 再生リストに追加
+          <IconPlaylist size={18} /> {t(lang, "save.addToPlaylist")}
         </button>
         {open && (
           <div className="absolute right-0 z-30 mt-2 w-64 rounded-xl bg-neutral-800 p-2 shadow-xl ring-1 ring-white/10">
-            {playlists.length === 0 && <p className="px-2 py-1.5 text-xs text-neutral-400">再生リストはまだありません。下から作成できます。</p>}
+            {playlists.length === 0 && <p className="px-2 py-1.5 text-xs text-neutral-400">{t(lang, "save.noPlaylists")}</p>}
             <ul className="max-h-56 overflow-y-auto">
               {playlists.map((p) => {
                 const has = playlistHas(p.id, videoId);
@@ -60,7 +63,7 @@ export default function SaveActions({ videoId }: { videoId: number }) {
                         {has && <IconCheck size={14} />}
                       </span>
                       <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                      <span className="text-xs text-neutral-400">{p.videoIds.length}本</span>
+                      <span className="text-xs text-neutral-400">{t(lang, "save.countVideos").replace("{n}", String(p.videoIds.length))}</span>
                     </button>
                   </li>
                 );
@@ -78,11 +81,11 @@ export default function SaveActions({ videoId }: { videoId: number }) {
             >
               <input
                 value={newName} onChange={(e) => setNewName(e.target.value)}
-                placeholder="新しい再生リスト名"
+                placeholder={t(lang, "save.newPlaylist")}
                 className="h-9 min-w-0 flex-1 rounded-lg bg-neutral-900 px-2.5 text-sm outline-none ring-rose-600 focus:ring-1"
               />
               <button type="submit" className="flex h-9 items-center gap-1 rounded-lg bg-rose-600 px-2.5 text-sm font-semibold hover:bg-rose-500">
-                <IconPlus size={16} /> 作成
+                <IconPlus size={16} /> {t(lang, "save.create")}
               </button>
             </form>
           </div>

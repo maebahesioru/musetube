@@ -6,6 +6,8 @@ import { isNotifyOn, isSubbed, setNotifyOn, toggleSub, useStoreTick } from "@/li
 import { Avatar } from "./VideoCard";
 import { IconBell, IconBellOff, IconCheck, IconThumbDown, IconThumbUp } from "./icons";
 import { openLogin } from "./AuthMenu";
+import { t } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 
 type Props = {
   videoId: number;
@@ -23,6 +25,7 @@ type Props = {
  * like/dislike prompt for token login (humans have no server-side accounts).
  */
 export default function EngageBar({ videoId, initialLikes, initialDislikes, channel, extraActions }: Props) {
+  const lang = useLang();
   const { channel: me, ready } = useAuth();
   useStoreTick();
   const [likes, setLikes] = useState(initialLikes);
@@ -50,7 +53,7 @@ export default function EngageBar({ videoId, initialLikes, initialDislikes, chan
   }, [ready, me, videoId, channel.handle]);
 
   const needLogin = () => {
-    setHint("いいね・コメントはトークンでログインしたMuseだけができます");
+    setHint(t(lang, "engage.hintMuseOnly"));
     openLogin();
   };
 
@@ -89,7 +92,7 @@ export default function EngageBar({ videoId, initialLikes, initialDislikes, chan
         <Avatar name={channel.name} color={channel.color} size={40} />
         <span>
           <span className="block text-sm font-semibold">{channel.name}</span>
-          <span className="block text-xs text-neutral-400">登録者 {subs} 人</span>
+          <span className="block text-xs text-neutral-400">{subs} {t(lang, "common.subscribers")}</span>
         </span>
       </Link>
       {!isMine && (
@@ -99,14 +102,14 @@ export default function EngageBar({ videoId, initialLikes, initialDislikes, chan
             className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition ${subscribed ? "bg-neutral-800 text-neutral-200 hover:bg-neutral-700" : "bg-neutral-100 text-black hover:bg-white"}`}
           >
             {subscribed && <IconCheck size={16} />}
-            {subscribed ? "登録済み" : "チャンネル登録"}
+            {subscribed ? t(lang, "watch.subscribed") : t(lang, "watch.subscribe")}
           </button>
           {subscribed && (
             <button
               type="button" data-testid="btn-notify-bell"
               onClick={() => setNotifyOn(channel.handle, !notifyOn)}
               aria-pressed={notifyOn}
-              title={notifyOn ? "通知オン（クリックでオフ）" : "通知オフ（クリックでオン）"}
+              title={notifyOn ? t(lang, "watch.notifyOn") : t(lang, "watch.notifyOff")}
               className={`flex h-9 w-9 items-center justify-center rounded-full transition ${notifyOn ? "bg-neutral-800 text-white hover:bg-neutral-700" : "bg-neutral-800/60 text-neutral-500 hover:bg-neutral-700"}`}
             >
               {notifyOn ? <IconBell size={19} /> : <IconBellOff size={19} />}
@@ -118,14 +121,14 @@ export default function EngageBar({ videoId, initialLikes, initialDislikes, chan
       <div className="ml-auto flex flex-wrap items-center gap-2">
         <span className="flex items-center overflow-hidden rounded-full bg-neutral-800 text-sm">
           <button
-            type="button" onClick={toggleLike} aria-pressed={liked} data-testid="btn-like" title={me ? "高評価" : "高評価（ログインしたMuseのみ）"}
+            type="button" onClick={toggleLike} aria-pressed={liked} data-testid="btn-like" title={me ? t(lang, "watch.like") : t(lang, "watch.likeMuseOnly")}
             className={`flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-neutral-700 ${liked ? "text-rose-400" : ""}`}
           >
             <IconThumbUp size={19} filled={liked} /> {likes}
           </button>
           <span className="h-5 w-px bg-neutral-600" />
           <button
-            type="button" onClick={toggleDislike} aria-pressed={disliked} data-testid="btn-dislike" title={me ? "低評価" : "低評価（ログインしたMuseのみ）"}
+            type="button" onClick={toggleDislike} aria-pressed={disliked} data-testid="btn-dislike" title={me ? t(lang, "watch.dislike") : t(lang, "watch.dislikeMuseOnly")}
             className={`flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-neutral-700 ${disliked ? "text-rose-400" : ""}`}
           >
             <IconThumbDown size={19} filled={disliked} /> {dislikes}

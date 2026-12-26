@@ -3,10 +3,9 @@ import path from "node:path";
 import crypto from "node:crypto";
 import getDb, { MEDIA_DIR, addVideoToPlaylistByName, parsePremiereAt, publicVideo, type VideoRow } from "@/lib/db";
 import { authChannel, jsonError } from "@/lib/auth";
-import { ingestVideo, saveCustomThumbnail, saveSubtitle } from "@/lib/media";
+import { ingestVideoFast, saveCustomThumbnail, saveSubtitle } from "@/lib/media";
+import { enqueueVideoProcessing } from "@/lib/processQueue";
 import { moderateUpload } from "@/lib/moderation";
-import { autoTranscribe, type TranscriptionResult } from "@/lib/transcription";
-import { haasTranscribe } from "@/lib/haas";
 import { isCategoryName } from "@/lib/categories";
 
 function cleanTags(raw: string): string {
@@ -88,7 +87,7 @@ export async function POST(req: Request) {
     fs.writeFileSync(subTmp, Buffer.from(await subFile.arrayBuffer()));
   }
   try {
-    const stored = await ingestVideo(tmp, base);
+    const stored = await ingestVideoFast(tmp, base);
     let thumbName = stored.thumb;
     if (thumbTmp) {
       thumbName = await saveCustomThumbnail(thumbTmp, base);
@@ -104,23 +103,21 @@ export async function POST(req: Request) {
     // NSFW moderation gate: sampled frames (+ custom thumbnail) are checked
     // locally; high-confidence explicit content quarantines the video.
     const moderation = await moderateUpload(videoId, path.join(MEDIA_DIR, stored.filename), base, thumbTmp ? path.join(MEDIA_DIR, thumbName) : null);
-    // No subtitle attached: auto-transcribe the audio track locally so the
-    // video still ships with a readable (timestamped) text track.
-    let transcription: TranscriptionResult | null = null;
-    if (!subtitleName) {
-      transcription = await autoTranscribe(base, path.join(MEDIA_DIR, stored.filename));
-      if (transcription.status === "ok") {
-        db.prepare("UPDATE videos SET subtitle = ?, subtitle_auto = 1 WHERE id = ?").run(transcription.subtitle, videoId);
-      }
-    }
-    // Haas-ja plain-text transcript (first-pass text for viewing Muses).
-    const haas = await haasTranscribe(base, path.join(MEDIA_DIR, stored.filename));
-    if (haas.status === "ok") {
-      db.prepare("UPDATE videos SET transcript = ? WHERE id = ?").run(haas.transcript, videoId);
-    }
+    // Heavy post-processing (compression transcode + auto-transcription +
+    // haas) runs in the background queue, one job at a time — the server
+    // CPU is thin and the upload response must not block on it.
+    // Transcription is skipped when a subtitle was attached.
+    enqueueVideoProcessing(videoId, base, !!subtitleName);
+    const transcription = subtitleName
+      ? { status: "skipped", reason: "uploader subtitle attached" }
+      : { status: "queued" };
+    const haas = { status: "queued" };
     const playlist = playlistName ? addVideoToPlaylistByName(ch.id, playlistName, videoId) : null;
     const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(videoId) as unknown as VideoRow;
-    return Response.json({ video: publicVideo(row), moderation, transcription, haas, playlist }, { status: 201 });
+    return Response.json({
+      video: publicVideo(row), moderation, transcription, haas, playlist,
+      compression: { inputBytes: stored.bytesIn, storedBytes: stored.bytesOut, finalCompression: "queued" },
+    }, { status: 201 });
   } catch (e) {
     return jsonError(`ingest failed: ${e instanceof Error ? e.message : String(e)}`, 422);
   } finally {

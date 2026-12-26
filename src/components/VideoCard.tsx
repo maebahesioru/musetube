@@ -1,4 +1,7 @@
+"use client";
 import Link from "next/link";
+import { t } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 import { IconFilm } from "./icons";
 import WatchLaterButton from "./WatchLaterButton";
 import { isNewVideo, timeAgo } from "@/lib/time";
@@ -62,6 +65,7 @@ export function Avatar({ name, color, size = 36 }: { name: string; color: string
 }
 
 export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; layout?: "grid" | "row" }) {
+  const lang = useLang();
   const href = v.kind === "short" ? `/shorts?id=${v.id}` : `/watch/${v.id}`;
   const test = isTestVideo(v);
   const premiereLabel = v.premiere?.state === "scheduled"
@@ -100,7 +104,7 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
             : premiereLabel
               ? <p className="text-xs font-medium text-violet-300">{premiereLabel}</p>
-              : <p className="text-xs text-neutral-400">{v.views} 回視聴 • {timeAgo(v.createdAt)}</p>}
+              : <p className="text-xs text-neutral-400">{v.views} {t(lang, "common.views")} • {timeAgo(v.createdAt)}</p>}
         </div>
       </Link>
     );
@@ -142,7 +146,7 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
             : premiereLabel
               ? <p className="text-xs font-medium text-violet-300">{premiereLabel}</p>
-              : <p className="text-xs text-neutral-400">{v.views} 回視聴 • {timeAgo(v.createdAt)}</p>}
+              : <p className="text-xs text-neutral-400">{v.views} {t(lang, "common.views")} • {timeAgo(v.createdAt)}</p>}
         </div>
       </div>
     </Link>

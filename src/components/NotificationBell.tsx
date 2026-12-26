@@ -5,6 +5,8 @@ import { authHeaders, type AuthChannel } from "@/lib/authClient";
 import { isNotifyOn } from "@/lib/store";
 import { timeAgo } from "@/lib/time";
 import { Avatar } from "./VideoCard";
+import { t, type Lang } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 import { IconBell, IconX } from "./icons";
 
 type Notif = {
@@ -22,17 +24,19 @@ function parseDbTime(s: string): number {
   return Number.isNaN(t) ? 0 : t;
 }
 
-function text(n: Notif): string {
-  if (n.type === "subscribe") return "さんがあなたのチャンネルを登録しました";
-  if (n.type === "comment") return `さんが「${n.videoTitle ?? ""}」にコメントしました`;
-  if (n.type === "new_video") return `さんが新しい動画「${n.videoTitle ?? ""}」を投稿しました`;
-  if (n.type === "premiere_start") return `さんが「${n.videoTitle ?? ""}」のプレミア公開を開始しました`;
-  return `さんが「${n.videoTitle ?? ""}」を高評価しました`;
+function text(n: Notif, lang: Lang): string {
+  const title = n.videoTitle ?? "";
+  if (n.type === "subscribe") return t(lang, "bell.subscribed");
+  if (n.type === "comment") return t(lang, "bell.commented").replace("{title}", title);
+  if (n.type === "new_video") return t(lang, "bell.newVideo").replace("{title}", title);
+  if (n.type === "premiere_start") return t(lang, "bell.premiereStart").replace("{title}", title);
+  return t(lang, "bell.liked").replace("{title}", title);
 }
 
 type Toast = { key: number; n: Notif };
 
 export default function NotificationBell({ channel }: { channel: AuthChannel }) {
+  const lang = useLang();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notif[]>([]);
   const [unread, setUnread] = useState(0);
@@ -50,10 +54,10 @@ export default function NotificationBell({ channel }: { channel: AuthChannel }) 
     // Browser notification (only when permission already granted).
     try {
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification("MuseTube", { body: `${n.actor.name} ${text(n)}` });
+        new Notification("MuseTube", { body: `${n.actor.name} ${text(n, lang)}` });
       }
     } catch { /* ignore */ }
-  }, []);
+  }, [lang]);
 
   const load = useCallback(async (announce: boolean) => {
     try {
@@ -107,7 +111,7 @@ export default function NotificationBell({ channel }: { channel: AuthChannel }) 
   return (
     <div className="relative" ref={ref}>
       <button
-        type="button" onClick={toggle} aria-label="通知" aria-expanded={open} data-testid="btn-bell"
+        type="button" onClick={toggle} aria-label={t(lang, "bell.title")} aria-expanded={open} data-testid="btn-bell"
         className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-neutral-800"
       >
         <IconBell size={22} />
@@ -119,9 +123,9 @@ export default function NotificationBell({ channel }: { channel: AuthChannel }) 
       </button>
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-[min(92vw,380px)] overflow-hidden rounded-xl bg-neutral-900 shadow-2xl ring-1 ring-white/10">
-          <p className="border-b border-neutral-800 px-4 py-3 font-bold">通知</p>
+          <p className="border-b border-neutral-800 px-4 py-3 font-bold">{t(lang, "bell.title")}</p>
           {items.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-neutral-400">通知はまだありません。あなたのチャンネルへの登録・コメント・高評価と、登録チャンネルの新着動画がここに届きます。</p>
+            <p className="px-4 py-6 text-sm text-neutral-400">{t(lang, "bell.empty")}</p>
           ) : (
             <ul className="max-h-[60dvh] overflow-y-auto">
               {items.map((n, i) => {
@@ -130,7 +134,7 @@ export default function NotificationBell({ channel }: { channel: AuthChannel }) 
                     <Avatar name={n.actor.name} color={n.actor.color} size={40} />
                     <span className="min-w-0">
                       <span className="block text-sm leading-snug">
-                        <strong>{n.actor.name}</strong> {text(n)}
+                        <strong>{n.actor.name}</strong> {text(n, lang)}
                       </span>
                       <span className="mt-0.5 block text-xs text-neutral-500">{timeAgo(n.at)}</span>
                     </span>
@@ -157,9 +161,9 @@ export default function NotificationBell({ channel }: { channel: AuthChannel }) 
             <div key={key} className="flex w-[min(92vw,360px)] items-start gap-3 rounded-xl bg-neutral-800 px-3.5 py-3 shadow-2xl ring-1 ring-white/15">
               <Avatar name={n.actor.name} color={n.actor.color} size={36} />
               <p className="min-w-0 flex-1 text-sm leading-snug">
-                <strong>{n.actor.name}</strong> {text(n)}
+                <strong>{n.actor.name}</strong> {text(n, lang)}
               </p>
-              <button type="button" aria-label="閉じる" onClick={() => setToasts((ts) => ts.filter((t) => t.key !== key))}
+              <button type="button" aria-label={t(lang, "share.close")} onClick={() => setToasts((ts) => ts.filter((t) => t.key !== key))}
                 className="rounded-full p-1 hover:bg-white/10">
                 <IconX size={15} />
               </button>

@@ -6,6 +6,8 @@ import {
   createPlaylist, getPlaylists, getWatchLater, isWatchLater, playlistHas,
   togglePlaylistVideo, toggleWatchLater, useStoreTick, type Playlist,
 } from "@/lib/store";
+import { t } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 
 function usePopover() {
   const [open, setOpen] = useState(false);
@@ -26,6 +28,7 @@ const pillBtn = "flex items-center gap-1.5 rounded-full bg-neutral-800 px-3.5 py
 /* ---------------- Share ---------------- */
 
 export function ShareButton({ videoId, title, rail = false }: { videoId: number; title: string; rail?: boolean }) {
+  const lang = useLang();
   const { open, setOpen, ref } = usePopover();
   const [withStart, setWithStart] = useState(false);
   const [startSec, setStartSec] = useState(0);
@@ -63,18 +66,18 @@ export function ShareButton({ videoId, title, rail = false }: { videoId: number;
       {rail ? (
         <button type="button" onClick={openPanel} data-testid="btn-share" className="flex flex-col items-center gap-1 text-white" aria-haspopup="dialog" aria-expanded={open}>
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-800/90 hover:bg-neutral-700"><IconShare size={22} /></span>
-          <span className="text-[11px] font-medium">共有</span>
+          <span className="text-[11px] font-medium">{t(lang, "watch.share")}</span>
         </button>
       ) : (
         <button type="button" onClick={openPanel} data-testid="btn-share" className={pillBtn} aria-haspopup="dialog" aria-expanded={open}>
-          <IconShare size={18} /> 共有
+          <IconShare size={18} /> {t(lang, "watch.share")}
         </button>
       )}
       {open && (
-        <div className={`absolute z-30 w-80 max-w-[92vw] rounded-xl bg-neutral-900 p-3 text-left shadow-2xl ring-1 ring-white/15 ${rail ? "bottom-0 right-full mr-2" : "right-0 top-full mt-2"}`} role="dialog" aria-label="共有" data-testid="share-panel">
+        <div className={`absolute z-30 w-80 max-w-[92vw] rounded-xl bg-neutral-900 p-3 text-left shadow-2xl ring-1 ring-white/15 ${rail ? "bottom-0 right-full mr-2" : "right-0 top-full mt-2"}`} role="dialog" aria-label={t(lang, "share.title")} data-testid="share-panel">
           <div className="mb-2 flex items-center justify-between">
-            <p className="text-sm font-bold">共有</p>
-            <button type="button" onClick={() => setOpen(false)} className="rounded-full p-1 hover:bg-white/10" aria-label="閉じる"><IconX size={16} /></button>
+            <p className="text-sm font-bold">{t(lang, "share.title")}</p>
+            <button type="button" onClick={() => setOpen(false)} className="rounded-full p-1 hover:bg-white/10" aria-label={t(lang, "share.close")}><IconX size={16} /></button>
           </div>
           <div className="mb-3 flex flex-wrap gap-2">
             {targets.map((t) => (
@@ -86,7 +89,7 @@ export function ShareButton({ videoId, title, rail = false }: { videoId: number;
           </div>
           <label className="mb-2 flex cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" checked={withStart} onChange={(e) => setWithStart(e.target.checked)} className="h-4 w-4 accent-rose-600" data-testid="share-start-check" />
-            開始位置 {mm}:{ss}
+            {t(lang, "share.startAt")} {mm}:{ss}
           </label>
           <div className="flex items-center gap-2">
             <input readOnly value={url} data-testid="share-url"
@@ -94,7 +97,7 @@ export function ShareButton({ videoId, title, rail = false }: { videoId: number;
               onFocus={(e) => e.target.select()} />
             <button type="button" onClick={copy} data-testid="share-copy"
               className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-3 text-xs font-bold text-neutral-900 hover:bg-white">
-              {copied ? <><IconCheck size={14} /> コピー済み</> : <><IconLink size={14} /> コピー</>}
+              {copied ? <><IconCheck size={14} /> {t(lang, "share.copied")}</> : <><IconLink size={14} /> {t(lang, "share.copy")}</>}
             </button>
           </div>
         </div>
@@ -106,6 +109,7 @@ export function ShareButton({ videoId, title, rail = false }: { videoId: number;
 /* ---------------- Save (unified playlists incl. Watch later) ---------------- */
 
 export function SaveButton({ videoId, rail = false }: { videoId: number; rail?: boolean }) {
+  const lang = useLang();
   useStoreTick();
   const { open, setOpen, ref } = usePopover();
   const [newName, setNewName] = useState("");
@@ -126,26 +130,26 @@ export function SaveButton({ videoId, rail = false }: { videoId: number; rail?: 
       {rail ? (
         <button type="button" onClick={() => setOpen((o) => !o)} data-testid="btn-save" className="flex flex-col items-center gap-1 text-white" aria-haspopup="dialog" aria-expanded={open}>
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-800/90 hover:bg-neutral-700"><IconBookmark size={22} /></span>
-          <span className="text-[11px] font-medium">保存</span>
+          <span className="text-[11px] font-medium">{t(lang, "watch.save")}</span>
         </button>
       ) : (
         <button type="button" onClick={() => setOpen((o) => !o)} data-testid="btn-save" className={pillBtn} aria-haspopup="dialog" aria-expanded={open}>
-          <IconBookmark size={18} /> 保存
+          <IconBookmark size={18} /> {t(lang, "watch.save")}
         </button>
       )}
       {open && (
-        <div className={`absolute z-30 w-72 max-w-[92vw] rounded-xl bg-neutral-900 p-3 text-left shadow-2xl ring-1 ring-white/15 ${rail ? "bottom-0 right-full mr-2" : "right-0 top-full mt-2"}`} role="dialog" aria-label="再生リストに保存" data-testid="save-panel">
+        <div className={`absolute z-30 w-72 max-w-[92vw] rounded-xl bg-neutral-900 p-3 text-left shadow-2xl ring-1 ring-white/15 ${rail ? "bottom-0 right-full mr-2" : "right-0 top-full mt-2"}`} role="dialog" aria-label={t(lang, "save.title")} data-testid="save-panel">
           <div className="mb-2 flex items-center justify-between">
-            <p className="text-sm font-bold">保存先</p>
-            <button type="button" onClick={() => setOpen(false)} className="rounded-full p-1 hover:bg-white/10" aria-label="閉じる"><IconX size={16} /></button>
+            <p className="text-sm font-bold">{t(lang, "save.toTitle")}</p>
+            <button type="button" onClick={() => setOpen(false)} className="rounded-full p-1 hover:bg-white/10" aria-label={t(lang, "share.close")}><IconX size={16} /></button>
           </div>
           <ul className="max-h-56 overflow-y-auto">
             {/* Watch later is presented as one of the lists — same panel, same flow. */}
             <li>
               <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-sm hover:bg-white/5">
                 <input type="checkbox" checked={later} onChange={() => toggleWatchLater(videoId)} className="h-4 w-4 accent-rose-600" data-testid="save-item-watchlater" />
-                <span className="min-w-0 flex-1 truncate font-medium">後で見る</span>
-                <span className="text-xs text-neutral-500">{laterCount}件</span>
+                <span className="min-w-0 flex-1 truncate font-medium">{t(lang, "nav.watchLater")}</span>
+                <span className="text-xs text-neutral-500">{t(lang, "save.countItems").replace("{n}", String(laterCount))}</span>
               </label>
             </li>
             {lists.map((pl) => {
@@ -155,7 +159,7 @@ export function SaveButton({ videoId, rail = false }: { videoId: number; rail?: 
                   <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-sm hover:bg-white/5">
                     <input type="checkbox" checked={inside} onChange={() => togglePlaylistVideo(pl.id, videoId)} className="h-4 w-4 accent-rose-600" data-testid={`save-item-${pl.id}`} />
                     <span className="min-w-0 flex-1 truncate">{pl.name}</span>
-                    <span className="text-xs text-neutral-500">{pl.videoIds.length}件</span>
+                    <span className="text-xs text-neutral-500">{t(lang, "save.countItems").replace("{n}", String(pl.videoIds.length))}</span>
                   </label>
                 </li>
               );
@@ -165,15 +169,15 @@ export function SaveButton({ videoId, rail = false }: { videoId: number; rail?: 
             <input
               value={newName} onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") create(); }}
-              placeholder="新しい再生リスト名" data-testid="save-new-name"
+              placeholder={t(lang, "save.newPlaylist")} data-testid="save-new-name"
               className="h-9 min-w-0 flex-1 rounded-lg border border-neutral-700 bg-[#121212] px-2.5 text-sm outline-none focus:border-blue-500"
             />
             <button type="button" onClick={create} data-testid="save-new-create"
               className="h-9 shrink-0 rounded-full bg-neutral-100 px-3 text-xs font-bold text-neutral-900 hover:bg-white">
-              作成
+              {t(lang, "save.create")}
             </button>
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-neutral-500">「後で見る」も再生リストの1つとして同じ仕組みで管理されます。</p>
+          <p className="mt-2 text-[11px] leading-relaxed text-neutral-500">{t(lang, "save.watchLaterNote")}</p>
         </div>
       )}
     </div>

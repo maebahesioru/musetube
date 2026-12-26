@@ -1,5 +1,7 @@
 "use client";
 import { isWatchLater, toggleWatchLater, useStoreTick } from "@/lib/store";
+import { t } from "@/lib/i18n";
+import { useLang } from "@/lib/useLang";
 import { IconCheck, IconClockLater } from "./icons";
 
 /**
@@ -10,6 +12,7 @@ import { IconCheck, IconClockLater } from "./icons";
  */
 export default function WatchLaterButton({ videoId }: { videoId: number }) {
   useStoreTick();
+  const lang = useLang();
   const later = isWatchLater(videoId);
   return (
     <button
@@ -20,8 +23,8 @@ export default function WatchLaterButton({ videoId }: { videoId: number }) {
         toggleWatchLater(videoId);
       }}
       aria-pressed={later}
-      aria-label={later ? "後で見るから削除" : "後で見るに追加"}
-      title={later ? "後で見るから削除" : "後で見る"}
+      aria-label={later ? t(lang, "card.watchLaterRemove") : t(lang, "card.watchLaterAdd")}
+      title={later ? t(lang, "card.watchLaterRemove") : t(lang, "card.watchLater")}
       className={`absolute right-1.5 top-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full text-white backdrop-blur transition hover:bg-black/90 ${
         later ? "bg-rose-600/90 opacity-100" : "bg-black/70 opacity-0 hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
       }`}

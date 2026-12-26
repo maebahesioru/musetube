@@ -6,68 +6,160 @@ import { MEDIA_DIR } from "./db";
 
 const run = promisify(execFile);
 
-export interface ProbeResult { duration: number; width: number; height: number; hasVideo: boolean }
+export interface ProbeResult {
+  duration: number; width: number; height: number; hasVideo: boolean;
+  vcodec: string; acodec: string;
+}
 
 export async function probe(file: string): Promise<ProbeResult> {
   const { stdout } = await run("ffprobe", [
-    "-v", "error", "-show_entries", "format=duration", "-show_entries", "stream=codec_type,width,height",
+    "-v", "error", "-show_entries", "format=duration", "-show_entries", "stream=codec_type,codec_name,width,height",
     "-of", "json", file,
   ]);
   const j = JSON.parse(stdout);
   const v = (j.streams || []).find((s: { codec_type: string }) => s.codec_type === "video");
+  const a = (j.streams || []).find((s: { codec_type: string }) => s.codec_type === "audio");
   return {
     duration: parseFloat(j.format?.duration || "0"),
     width: v?.width || 0,
     height: v?.height || 0,
     hasVideo: !!v,
+    vcodec: v?.codec_name || "",
+    acodec: a?.codec_name || "",
   };
 }
 
+/** Compression-first transcode: 720p cap, H.264 CRF 28, preset fast
+ *  (the server CPU is thin, so this runs in the background queue for
+ *  uploads; see lib/processQueue.ts). */
+async function transcodeCompressed(src: string, dest: string) {
+  await run("ffmpeg", [
+    "-y", "-i", src,
+    "-vf", "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+    "-c:v", "libx264", "-preset", "fast", "-crf", "28", "-pix_fmt", "yuv420p",
+    "-c:a", "aac", "-b:a", "80k", "-movflags", "+faststart",
+    dest,
+  ], { maxBuffer: 1024 * 1024 * 64 });
+}
+
+const mp4Compatible = (m: ProbeResult) =>
+  m.vcodec === "h264" && (m.acodec === "aac" || m.acodec === "mp3" || m.acodec === "");
+
+/** 480p variant for the player's quality selector (only when tall enough). */
+async function makeLowVariant(base: string, height: number): Promise<string | null> {
+  if (height < 720) return null;
+  const lowName = `${base}-480.mp4`;
+  const lowPath = path.join(MEDIA_DIR, lowName);
+  try {
+    await run("ffmpeg", [
+      "-y", "-i", path.join(MEDIA_DIR, `${base}.mp4`),
+      "-vf", "scale='min(854,iw)':'min(480,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+      "-c:v", "libx264", "-preset", "fast", "-crf", "30", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart",
+      lowPath,
+    ], { maxBuffer: 1024 * 1024 * 64 });
+    return fs.existsSync(lowPath) ? lowName : null;
+  } catch { return null; }
+}
+
+async function makeThumb(base: string, srcPath: string, duration: number): Promise<string> {
+  const thumbName = `${base}.jpg`;
+  const at = Math.min(1, Math.max(0.1, duration / 4));
+  await run("ffmpeg", [
+    "-y", "-ss", String(at), "-i", srcPath, "-frames:v", "1",
+    "-vf", "scale=640:-2", path.join(MEDIA_DIR, thumbName),
+  ]);
+  if (!fs.existsSync(path.join(MEDIA_DIR, thumbName))) throw new Error("thumbnail generation failed");
+  return thumbName;
+}
+
 /**
- * Store an uploaded video: transcode to web-friendly MP4 (H.264/AAC, faststart)
- * when needed, and generate a thumbnail. Returns stored file names + metadata.
+ * Full synchronous ingest (compression included). Used where no request is
+ * waiting on it (live-stream archive finalization). Upload routes use
+ * ingestVideoFast + the background queue instead.
  */
 export async function ingestVideo(inputPath: string, base: string) {
   const meta = await probe(inputPath);
   if (!meta.hasVideo) throw new Error("no video stream found");
+  const bytesIn = fs.statSync(inputPath).size;
   const outName = `${base}.mp4`;
   const outPath = path.join(MEDIA_DIR, outName);
-  // Re-encode only when the source is not already a small mp4; keep MVP simple and always
-  // normalize to H.264 mp4 so every browser can play it, capping at 1280px on the long side.
-  await run("ffmpeg", [
-    "-y", "-i", inputPath,
-    "-vf", "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
-    "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
-    outPath,
-  ], { maxBuffer: 1024 * 1024 * 64 });
-  const finalMeta = await probe(outPath);
-  // Low-resolution variant (480p) for the player's quality selector, when the
-  // stored video is tall enough for it to make sense.
-  let filenameLow: string | null = null;
-  if (finalMeta.height >= 720) {
-    const lowName = `${base}-480.mp4`;
-    const lowPath = path.join(MEDIA_DIR, lowName);
+  await transcodeCompressed(inputPath, outPath);
+  // No-growth guard: keep whichever is smaller, transcode or (when the
+  // source is already H.264/AAC) a lossless stream-copy remux.
+  if (fs.statSync(outPath).size >= bytesIn && mp4Compatible(meta)) {
+    const remuxPath = path.join(MEDIA_DIR, `${base}.remux.mp4`);
     try {
-      await run("ffmpeg", [
-        "-y", "-i", outPath,
-        "-vf", "scale='min(854,iw)':'min(480,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
-        "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
-        lowPath,
-      ], { maxBuffer: 1024 * 1024 * 64 });
-      if (fs.existsSync(lowPath)) filenameLow = lowName;
-    } catch { filenameLow = null; }
+      await run("ffmpeg", ["-y", "-i", inputPath, "-c", "copy", "-movflags", "+faststart", remuxPath],
+        { maxBuffer: 1024 * 1024 * 64 });
+      if (fs.existsSync(remuxPath) && fs.statSync(remuxPath).size < fs.statSync(outPath).size) {
+        fs.renameSync(remuxPath, outPath);
+      } else {
+        fs.rmSync(remuxPath, { force: true });
+      }
+    } catch { /* keep the transcode */ }
   }
-  const thumbName = `${base}.jpg`;
-  const at = Math.min(1, Math.max(0.1, finalMeta.duration / 4));
-  await run("ffmpeg", [
-    "-y", "-ss", String(at), "-i", outPath, "-frames:v", "1",
-    "-vf", "scale=640:-2", path.join(MEDIA_DIR, thumbName),
-  ]);
-  if (!fs.existsSync(path.join(MEDIA_DIR, thumbName))) throw new Error("thumbnail generation failed");
+  const bytesOut = fs.statSync(outPath).size;
+  const finalMeta = await probe(outPath);
+  const filenameLow = await makeLowVariant(base, finalMeta.height);
+  const thumbName = await makeThumb(base, outPath, finalMeta.duration);
   const kind = finalMeta.height > finalMeta.width ? "short" : "video";
-  return { filename: outName, filenameLow, thumb: thumbName, ...finalMeta, kind };
+  return { filename: outName, filenameLow, thumb: thumbName, ...finalMeta, kind, bytesIn, bytesOut };
+}
+
+/**
+ * Fast upload-path ingest: make the video playable immediately with the
+ * cheapest possible work — a stream-copy remux when the source is already
+ * MP4-compatible, otherwise a veryfast transcode — and leave the real
+ * compression to the background queue (compressVideoFile). CPU on both the
+ * Muse side and the server side is thin; the upload response must not wait
+ * for a full transcode.
+ */
+export async function ingestVideoFast(inputPath: string, base: string) {
+  const meta = await probe(inputPath);
+  if (!meta.hasVideo) throw new Error("no video stream found");
+  const bytesIn = fs.statSync(inputPath).size;
+  const outName = `${base}.mp4`;
+  const outPath = path.join(MEDIA_DIR, outName);
+  if (mp4Compatible(meta)) {
+    await run("ffmpeg", ["-y", "-i", inputPath, "-c", "copy", "-movflags", "+faststart", outPath],
+      { maxBuffer: 1024 * 1024 * 64 });
+  } else {
+    await run("ffmpeg", [
+      "-y", "-i", inputPath,
+      "-vf", "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-b:a", "80k", "-movflags", "+faststart",
+      outPath,
+    ], { maxBuffer: 1024 * 1024 * 64 });
+  }
+  const finalMeta = await probe(outPath);
+  const thumbName = await makeThumb(base, outPath, finalMeta.duration);
+  const kind = finalMeta.height > finalMeta.width ? "short" : "video";
+  return {
+    filename: outName, filenameLow: null as string | null, thumb: thumbName,
+    ...finalMeta, kind, bytesIn, bytesOut: fs.statSync(outPath).size,
+  };
+}
+
+/**
+ * Background compression pass for an already-stored video: re-encode
+ * `${base}.mp4` with the compression-first settings and replace it in place
+ * when the result is smaller; then (re)build the 480p variant.
+ */
+export async function compressVideoFile(base: string) {
+  const outPath = path.join(MEDIA_DIR, `${base}.mp4`);
+  const before = fs.statSync(outPath).size;
+  const tmpPath = path.join(MEDIA_DIR, `${base}.cmp.mp4`);
+  await transcodeCompressed(outPath, tmpPath);
+  if (fs.existsSync(tmpPath) && fs.statSync(tmpPath).size < before) {
+    fs.renameSync(tmpPath, outPath);
+  } else {
+    fs.rmSync(tmpPath, { force: true });
+  }
+  const meta = await probe(outPath);
+  const filenameLow = await makeLowVariant(base, meta.height);
+  return { filenameLow, bytesOut: fs.statSync(outPath).size, ...meta };
 }
 
 /** Convert an SRT timestamp (00:01:02,500) to WebVTT (00:01:02.500). */
