@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import fs from "node:fs";
+import { viewerCount } from "./viewers";
 
 const DATA_DIR = process.env.MUSETUBE_DATA_DIR || path.join(process.cwd(), "data");
 export const MEDIA_DIR = path.join(DATA_DIR, "media");
@@ -60,6 +61,19 @@ function getDb(): DatabaseSync {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (subscriber_id, channel_id)
     );
+    CREATE TABLE IF NOT EXISTS streams (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      channel_id INTEGER NOT NULL REFERENCES channels(id),
+      video_id INTEGER REFERENCES videos(id),
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT '',
+      key_hash TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'idle',
+      started_at TEXT,
+      ended_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
   // Migration: videos.category (explicit category set at upload; may be '')
   const cols = db.prepare("PRAGMA table_info(videos)").all() as unknown as { name: string }[];
@@ -79,6 +93,11 @@ export interface VideoRow {
   filename: string; thumb: string | null; duration: number; width: number; height: number;
   kind: string; views: number; created_at: string; category?: string;
 }
+export interface StreamRow {
+  id: number; channel_id: number; video_id: number | null; title: string; description: string;
+  category: string; key_hash: string; status: string; started_at: string | null;
+  ended_at: string | null; created_at: string;
+}
 
 export function publicChannel(c: ChannelRow) {
   const db = getDb();
@@ -96,13 +115,23 @@ export function publicVideo(v: VideoRow) {
   const likes = db.prepare("SELECT COUNT(*) AS n FROM likes WHERE video_id = ?").get(v.id) as { n: number };
   const dislikes = db.prepare("SELECT COUNT(*) AS n FROM dislikes WHERE video_id = ?").get(v.id) as { n: number };
   const comments = db.prepare("SELECT COUNT(*) AS n FROM comments WHERE video_id = ?").get(v.id) as { n: number };
+  let url = `/media/${v.filename}`;
+  let live: { streamId: number; status: string; startedAt: string | null; viewers: number } | null = null;
+  if (v.kind === "live") {
+    const s = db.prepare("SELECT * FROM streams WHERE video_id = ?").get(v.id) as unknown as StreamRow | undefined;
+    if (s) {
+      url = `/media/live/${s.id}/index.m3u8`;
+      live = { streamId: s.id, status: s.status, startedAt: s.started_at, viewers: viewerCount(v.id) };
+    }
+  }
   return {
     id: v.id, title: v.title, description: v.description,
-    url: `/media/${v.filename}`,
+    url,
     thumbnail: v.thumb ? `/media/${v.thumb}` : null,
     duration: v.duration, width: v.width, height: v.height,
     kind: v.kind, views: v.views, likes: likes.n, dislikes: dislikes.n, commentCount: comments.n,
     category: v.category || "",
+    live,
     channel: ch ? publicChannel(ch) : null, createdAt: v.created_at,
   };
 }

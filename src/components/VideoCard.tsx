@@ -5,8 +5,18 @@ import WatchLaterButton from "./WatchLaterButton";
 export type VideoCardData = {
   id: number; title: string; thumbnail: string | null; duration: number; views: number;
   kind: string; createdAt: string;
+  live?: { streamId: number; status: string; startedAt: string | null; viewers: number } | null;
   channel: { handle: string; name: string; color: string } | null;
 };
+
+export function LiveBadge() {
+  return (
+    <span className="flex items-center gap-1 rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
+      <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+      ライブ
+    </span>
+  );
+}
 
 export function fmtDuration(s: number) {
   const m = Math.floor(s / 60); const sec = Math.floor(s % 60);
@@ -35,13 +45,17 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           ) : (
             <div className="flex h-full w-full items-center justify-center text-neutral-600"><IconFilm size={28} /></div>
           )}
-          <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[11px]">{fmtDuration(v.duration)}</span>
+          {v.kind === "live"
+            ? <span className="absolute bottom-1 right-1"><LiveBadge /></span>
+            : <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[11px]">{fmtDuration(v.duration)}</span>}
           {v.kind === "short" && <span className="absolute left-1 top-1 rounded bg-rose-600 px-1 py-0.5 text-[10px] font-bold">Shorts</span>}
         </div>
         <div className="min-w-0 py-0.5">
           <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
           {v.channel && <p className="mt-1 truncate text-xs text-neutral-400">{v.channel.name}</p>}
-          <p className="text-xs text-neutral-400">{v.views} 回視聴 • {v.createdAt.slice(0, 10)}</p>
+          {v.kind === "live"
+            ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
+            : <p className="text-xs text-neutral-400">{v.views} 回視聴 • {v.createdAt.slice(0, 10)}</p>}
         </div>
       </Link>
     );
@@ -56,7 +70,9 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           <div className="flex h-full w-full items-center justify-center text-neutral-600"><IconFilm size={48} /></div>
         )}
         <WatchLaterButton videoId={v.id} />
-        <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1 py-0.5 text-xs">{fmtDuration(v.duration)}</span>
+        {v.kind === "live"
+          ? <span className="absolute bottom-1.5 right-1.5"><LiveBadge /></span>
+          : <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1 py-0.5 text-xs">{fmtDuration(v.duration)}</span>}
         {v.kind === "short" && <span className="absolute left-1.5 top-1.5 rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold">Shorts</span>}
       </div>
       <div className="mt-2.5 flex gap-2.5">
@@ -64,7 +80,9 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
         <div className="min-w-0">
           <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
           {v.channel && <p className="mt-0.5 truncate text-xs text-neutral-400">{v.channel.name}</p>}
-          <p className="text-xs text-neutral-400">{v.views} 回視聴 • {v.createdAt.slice(0, 10)}</p>
+          {v.kind === "live"
+            ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
+            : <p className="text-xs text-neutral-400">{v.views} 回視聴 • {v.createdAt.slice(0, 10)}</p>}
         </div>
       </div>
     </Link>

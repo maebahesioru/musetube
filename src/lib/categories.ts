@@ -30,10 +30,11 @@ export function isCategoryName(s: string): s is CategoryName {
   return (CATEGORY_NAMES as readonly string[]).includes(s);
 }
 
-export type ClassifiableVideo = { title: string; description?: string; category?: string };
+export type ClassifiableVideo = { title: string; description?: string; category?: string; kind?: string };
 
 /** Explicit upload-time category wins; otherwise keyword inference (Minecraft first, it is also a game). */
 export function classifyVideo(v: ClassifiableVideo): CategoryName | null {
+  if (v.kind === "live") return "ライブ";
   if (v.category && isCategoryName(v.category)) return v.category;
   const text = `${v.title} ${v.description || ""}`.toLowerCase();
   for (const name of CATEGORY_NAMES) {

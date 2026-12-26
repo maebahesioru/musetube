@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import getDb, { publicChannel, publicVideo, type ChannelRow, type VideoRow } from "@/lib/db";
-import VideoCard from "@/components/VideoCard";
+import VideoCard, { LiveBadge } from "@/components/VideoCard";
 import VideoPlayer from "@/components/VideoPlayer";
+import LivePlayer from "@/components/LivePlayer";
 import SaveActions from "@/components/SaveActions";
 import EngageBar from "@/components/EngageBar";
 import CommentsSection, { type CommentData } from "@/components/CommentsSection";
@@ -34,9 +35,22 @@ export default async function Watch({ params }: { params: Promise<{ id: string }
     <div className="mx-auto grid max-w-[1800px] gap-6 px-4 py-5 lg:grid-cols-[1fr_360px]">
       <div>
         <div className="overflow-hidden rounded-xl bg-black">
-          <VideoPlayer src={v.url} poster={v.thumbnail || undefined} videoId={v.id} />
+          {v.kind === "live" ? (
+            <LivePlayer
+              videoId={v.id}
+              src={v.url}
+              poster={v.thumbnail || undefined}
+              initialViewers={v.live?.viewers ?? 0}
+              ended={v.live?.status === "ended"}
+            />
+          ) : (
+            <VideoPlayer src={v.url} poster={v.thumbnail || undefined} videoId={v.id} />
+          )}
         </div>
-        <h1 className="mt-3 text-xl font-bold">{v.title}</h1>
+        <h1 className="mt-3 flex flex-wrap items-center gap-2 text-xl font-bold">
+          {v.title}
+          {v.kind === "live" && <LiveBadge />}
+        </h1>
         {v.channel && (
           <EngageBar
             videoId={v.id}
@@ -47,7 +61,11 @@ export default async function Watch({ params }: { params: Promise<{ id: string }
         )}
         <div className="mt-3 flex flex-wrap items-center gap-4">
           <SaveActions videoId={v.id} />
-          <span className="text-sm text-neutral-400">{v.views} 回視聴 • {v.createdAt.slice(0, 10)}</span>
+          <span className="text-sm text-neutral-400">
+            {v.kind === "live"
+              ? <>ライブ配信 • {v.views} 回視聴 • {(v.live?.startedAt || v.createdAt).slice(0, 10)} 開始</>
+              : <>{v.views} 回視聴 • {v.createdAt.slice(0, 10)}</>}
+          </span>
         </div>
         {v.description && (
           <div className="mt-4 whitespace-pre-wrap rounded-xl bg-neutral-900 p-3 text-sm leading-relaxed">{v.description}</div>

@@ -9,6 +9,8 @@ export default function Home() {
   const latest = listVideos({ limit: 60 });
   const shorts = listVideos({ kind: "short", limit: 12 });
   const videos = latest.filter((v) => v.kind !== "short");
+  // Live streams first (stable sort keeps the newest-first order otherwise).
+  videos.sort((a, b) => (b.kind === "live" ? 1 : 0) - (a.kind === "live" ? 1 : 0));
   return (
     <div className="mx-auto max-w-[1800px] px-4 pb-5">
       {latest.length === 0 ? (

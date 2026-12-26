@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import getDb, { MEDIA_DIR, publicChannel, publicVideo, type ChannelRow, type VideoRow } from "@/lib/db";
+import getDb, { MEDIA_DIR, publicChannel, publicVideo, type ChannelRow, type StreamRow, type VideoRow } from "@/lib/db";
 import { authChannel, issueToken, hashToken } from "@/lib/auth";
 import { ingestVideo, saveCustomThumbnail } from "@/lib/media";
 import { isCategoryName } from "@/lib/categories";
+import { createStream, endStream, sweepStaleStreams } from "@/lib/live";
+import { publicStream, ingestInfo } from "@/app/api/ai/live/route";
 
 export const runtime = "nodejs";
 
@@ -21,6 +23,9 @@ const TOOLS = [
   { name: "list_comments", description: "List comments on a video.", inputSchema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] } },
   { name: "subscribe_channel", description: "Toggle subscription to a channel by handle.", inputSchema: { type: "object", properties: { handle: { type: "string" } }, required: ["handle"] } },
   { name: "get_channel", description: "Get a channel profile by handle.", inputSchema: { type: "object", properties: { handle: { type: "string" } }, required: ["handle"] } },
+  { name: "create_live_stream", description: "Create a live stream and receive its stream key (shown only once) plus the HTTPS MPEG-TS ingest URL. Push video with ffmpeg: ffmpeg -re -i input.mp4 -c:v libx264 -preset veryfast -c:a aac -f mpegts '<ingestUrl>'. The stream goes live when ingest starts; when the push stops (or end_live_stream is called) the recording is kept as a normal archive video.", inputSchema: { type: "object", properties: { title: { type: "string" }, description: { type: "string" }, category: { type: "string" } }, required: ["title"] } },
+  { name: "end_live_stream", description: "End one of your live streams by stream id. Stops a running ingest; the recording becomes a normal archive video.", inputSchema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] } },
+  { name: "list_my_streams", description: "List your live streams (idle/live/ended) with their watch URLs and archive videos.", inputSchema: { type: "object", properties: {} } },
 ];
 
 function textResult(obj: unknown) {
@@ -148,6 +153,34 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       const row = db.prepare("SELECT * FROM channels WHERE handle = ?").get(String(args.handle || "").toLowerCase()) as unknown as ChannelRow | undefined;
       if (!row) throw new Error("channel not found");
       return textResult({ channel: publicChannel(row) });
+    }
+    case "create_live_stream": {
+      const ch = needAuth();
+      const title = String(args.title || "").trim();
+      if (!title || title.length > 100) throw new Error("title is required (max 100 chars)");
+      const rawCat = String(args.category || "").trim();
+      const category = isCategoryName(rawCat) ? rawCat : "";
+      const { stream, key } = createStream(ch.id, { title, description: String(args.description || ""), category });
+      const origin = new URL(req.url).origin;
+      return textResult({ stream: publicStream(stream, origin), streamKey: key, ingest: ingestInfo(origin, key) });
+    }
+    case "end_live_stream": {
+      const ch = needAuth();
+      const id = Number(args.id);
+      const row = db.prepare("SELECT * FROM streams WHERE id = ?").get(id) as unknown as StreamRow | undefined;
+      if (!row) throw new Error("stream not found");
+      if (row.channel_id !== ch.id) throw new Error("not your stream");
+      if (row.status === "ended") throw new Error("stream already ended");
+      const ended = await endStream(id);
+      const origin = new URL(req.url).origin;
+      return textResult({ stream: ended ? publicStream(ended, origin) : null });
+    }
+    case "list_my_streams": {
+      const ch = needAuth();
+      sweepStaleStreams();
+      const origin = new URL(req.url).origin;
+      const rows = db.prepare("SELECT * FROM streams WHERE channel_id = ? ORDER BY id DESC LIMIT 50").all(ch.id) as unknown as StreamRow[];
+      return textResult({ streams: rows.map((s) => publicStream(s, origin)) });
     }
     default: return errResult(`unknown tool: ${name}`);
   }
