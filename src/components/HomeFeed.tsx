@@ -19,7 +19,7 @@ function VideoGrid({ items }: { items: V[] }) {
   );
 }
 
-function ShortsShelf({ items, limit, allCount }: { items: V[]; limit?: number; allCount?: number }) {
+function ShortsShelf({ items, limit, allCount, lang }: { items: V[]; limit?: number; allCount?: number; lang: Lang }) {
   if (items.length === 0) return null;
   const shown = limit ? items.slice(0, limit) : items;
   const total = allCount ?? items.length;
@@ -31,7 +31,7 @@ function ShortsShelf({ items, limit, allCount }: { items: V[]; limit?: number; a
       </div>
       {limit && total > shown.length && (
         <p className="mt-3 text-sm">
-          <Link href="/shorts" className="text-blue-400 hover:underline">Shorts をすべて見る（{total}本）</Link>
+          <Link href="/shorts" className="text-blue-400 hover:underline">{t(lang, "shorts.seeAll").replace("{n}", String(total))}</Link>
         </p>
       )}
     </section>
@@ -51,8 +51,8 @@ const CHIP_LABEL: Record<string, (lang: Lang) => string> = {
   "新しい動画の発見": (l) => t(l, "feed.chipDiscover"),
   "自己紹介以外": (l) => t(l, "feed.chipNonIntro"),
 };
-export default function HomeFeed({ videos, shorts, initialChip }: { videos: V[]; shorts: V[]; initialChip?: string }) {
-  const lang = useLang();
+export default function HomeFeed({ videos, shorts, initialChip, initialLang }: { videos: V[]; shorts: V[]; initialChip?: string; initialLang?: Lang }) {
+  const lang = useLang(initialLang);
   const [chip, setChip] = useState(initialChip && CHIPS.includes(initialChip) ? initialChip : "すべて");
   // Server-rendered category links (/?chip=…) land here: follow the prop
   // when it changes so category navigation works without a full remount.
@@ -195,7 +195,7 @@ export default function HomeFeed({ videos, shorts, initialChip }: { videos: V[];
       {!filtered && (
         <>
           <div className="pt-2"><VideoGrid items={firstRow} /></div>
-          <ShortsShelf items={homeShorts} limit={3} allCount={spreadShorts.length} />
+          <ShortsShelf items={homeShorts} limit={3} allCount={spreadShorts.length} lang={lang} />
           {rest.length > 0 && <VideoGrid items={rest} />}
           {videos.length === 0 && shorts.length === 0 && (
             <p className="py-10 text-center text-neutral-400">{t(lang, "home.noVideos")}</p>
@@ -213,7 +213,7 @@ export default function HomeFeed({ videos, shorts, initialChip }: { videos: V[];
           ) : (
             <>
               <VideoGrid items={filtered.videos} />
-              <ShortsShelf items={filtered.shorts} />
+              <ShortsShelf items={filtered.shorts} lang={lang} />
             </>
           )}
         </div>

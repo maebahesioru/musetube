@@ -152,7 +152,7 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             <a href="/" className="text-blue-400 underline">すべて</a>
             <span className="text-neutral-600">（選ぶとそのカテゴリだけ表示します）</span>
           </nav>
-          <HomeFeed videos={feedVideos} shorts={mainShorts} initialChip={initialChip} />
+          <HomeFeed videos={feedVideos} shorts={mainShorts} initialChip={initialChip} initialLang={lang} />
           {(testVideos.length > 0 || testShorts.length > 0) && (
             <details className="mt-12 border-t border-white/10 pt-6" data-testid="home-test-shelf">
               <summary className="cursor-pointer text-lg font-bold text-neutral-300">
