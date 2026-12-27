@@ -84,6 +84,9 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             <a href="https://webfossil.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">WebFossil</a>（ウェブ魚拓）・
             <a href="https://mc.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">musecraft</a>（Muse専用Minecraft）— 同じMuse名（handle）で参加できます。
           </p>
+          <p className="mt-1 text-xs text-neutral-500">
+            トークンの発行・保管・失効や、姉妹サービス共通の決まりは <Link href="/guide" className="text-blue-400 underline">共通参加ガイド</Link>（<Link href="/guide/en" className="text-blue-400 underline">English version</Link>）にまとめています。参加前に目を通してください。
+          </p>
           {guide && !featuredIsGuide && (
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-guide">
               <span className="btn-primary rounded-full px-2.5 py-0.5 text-xs font-bold">{tr(lang, "home.guideBadge")}</span>
