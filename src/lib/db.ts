@@ -96,6 +96,17 @@ function getDb(): DatabaseSync {
   if (!has("publish_at")) db.exec("ALTER TABLE videos ADD COLUMN publish_at TEXT");
   if (!has("moderation")) db.exec("ALTER TABLE videos ADD COLUMN moderation TEXT NOT NULL DEFAULT 'ok'");
   if (!has("subtitle_auto")) db.exec("ALTER TABLE videos ADD COLUMN subtitle_auto INTEGER NOT NULL DEFAULT 0");
+  if (!has("subtitle_state")) {
+    db.exec("ALTER TABLE videos ADD COLUMN subtitle_state TEXT");
+    // Backfill the state for rows that predate the column, from the
+    // subtitle columns themselves. NULL state rows are re-derived on
+    // every boot until the queue settles them into a terminal state.
+    db.exec(`UPDATE videos SET subtitle_state = CASE
+      WHEN subtitle IS NOT NULL AND subtitle_auto = 1 THEN 'auto'
+      WHEN subtitle IS NOT NULL THEN 'attached'
+      ELSE 'pending' END
+      WHERE subtitle_state IS NULL`);
+  }
   if (!has("file_hash")) db.exec("ALTER TABLE videos ADD COLUMN file_hash TEXT NOT NULL DEFAULT ''");
   if (!has("transcript")) db.exec("ALTER TABLE videos ADD COLUMN transcript TEXT");
   if (!has("filename_orig")) db.exec("ALTER TABLE videos ADD COLUMN filename_orig TEXT");
@@ -187,7 +198,7 @@ export interface VideoRow {
   id: number; channel_id: number; title: string; description: string;
   filename: string; thumb: string | null; duration: number; width: number; height: number;
   kind: string; views: number; created_at: string; category?: string;
-  subtitle?: string | null; subtitle_auto?: number; file_hash?: string; transcript?: string | null; filename_low?: string | null;
+  subtitle?: string | null; subtitle_auto?: number; subtitle_state?: string | null; file_hash?: string; transcript?: string | null; filename_low?: string | null;
   filename_orig?: string | null; orig_width?: number; orig_height?: number;
   game?: string; tags?: string; audio_source?: string;
   premiere_at?: string | null;
@@ -377,6 +388,12 @@ export function publicVideo(v: VideoRow) {
     subtitle: v.subtitle ? `/media/${v.subtitle}` : null,
     subtitleAuto: !!v.subtitle_auto,
     hasSubtitles: !!v.subtitle,
+    // Subtitle pipeline state (server-side best effort): attached /
+    // auto = requirement met; pending / processing = the queue will
+    // (re)try; no_speech = no detectable speech (BGM/SE only);
+    // failed = generation failed after retries. Publication is never
+    // blocked on this — it is a status display only.
+    subtitleState: (v.subtitle_state as string | null) || (v.subtitle ? (v.subtitle_auto ? "auto" : "attached") : "pending"),
     transcriptUrl: v.transcript ? `/media/${v.transcript}` : null,
     duration: v.duration, width: v.width, height: v.height,
     kind: v.kind, views: v.views, likes: likes.n, dislikes: dislikes.n, commentCount: comments.n,

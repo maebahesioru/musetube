@@ -16,14 +16,14 @@ import { bgWrap, WHISPER_THREADS } from "./bg";
 const PYTHON = process.env.MUSETUBE_TRANSCRIBE_PYTHON || "/opt/transcribe-venv/bin/python";
 const SCRIPT = process.env.MUSETUBE_TRANSCRIBE_SCRIPT || path.join(process.cwd(), "scripts", "transcribe.py");
 
-function run(cmd: string, args: string[], timeoutMs: number): Promise<{ stdout: string; code: number }> {
+function run(cmd: string, args: string[], timeoutMs: number, extraEnv?: Record<string, string>): Promise<{ stdout: string; code: number }> {
   return new Promise((resolve) => {
     // Transcription only runs from the background queue: nice it and cap
     // the whisper CPU threads so it cannot starve the origin (lib/bg.ts).
     const [wrappedCmd, wrappedArgs] = bgWrap(cmd, args);
     execFile(wrappedCmd, wrappedArgs, {
       timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, MUSETUBE_WHISPER_THREADS: String(WHISPER_THREADS) },
+      env: { ...process.env, MUSETUBE_WHISPER_THREADS: String(WHISPER_THREADS), ...(extraEnv || {}) },
     }, (err, stdout) => {
       resolve({ stdout: String(stdout || ""), code: err ? 1 : 0 });
     });
@@ -34,7 +34,9 @@ export type TranscriptionResult =
   | { status: "ok"; subtitle: string; cues: number }
   | { status: "no_audio" | "silent" | "empty" | "skipped" | "error"; detail?: string };
 
-export async function autoTranscribe(base: string, mediaPath: string): Promise<TranscriptionResult> {
+export type TranscribeMode = "vad" | "vad_sensitive" | "no_vad";
+
+export async function autoTranscribe(base: string, mediaPath: string, mode: TranscribeMode = "vad"): Promise<TranscriptionResult> {
   if (!fs.existsSync(PYTHON) || !fs.existsSync(SCRIPT)) {
     return { status: "skipped", detail: "transcriber not installed" };
   }
@@ -47,7 +49,8 @@ export async function autoTranscribe(base: string, mediaPath: string): Promise<T
     if (ext.code !== 0 || !fs.existsSync(wav)) return { status: "error", detail: "audio extract failed" };
     // Silent audio: faster-whisper runs with VAD filtering, so a silent
     // track simply yields zero cues and is reported as "empty".
-    const tr = await run(PYTHON, [SCRIPT, wav, vttTmp], 1_200_000);
+    const tr = await run(PYTHON, [SCRIPT, wav, vttTmp], 1_200_000,
+      { MUSETUBE_WHISPER_VAD: mode === "no_vad" ? "off" : mode === "vad_sensitive" ? "sensitive" : "on" });
     const line = tr.stdout.trim().split("\n").filter(Boolean).pop() || "";
     let parsed: { status?: string; cues?: number } = {};
     try { parsed = JSON.parse(line); } catch { /* fall through */ }

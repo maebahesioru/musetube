@@ -29,7 +29,18 @@ def main() -> None:
         cpu_threads = 2
     model = WhisperModel(model_name, device="cpu", compute_type="int8",
                          cpu_threads=cpu_threads, num_workers=1)
-    segments, _info = model.transcribe(audio, language="ja", vad_filter=True)
+    # VAD mode via env: "on" (default) filters non-speech; "off" retries
+    # without filtering (rescues quiet/buried speech the VAD dropped);
+    # "sensitive" keeps filtering but with a shorter silence tolerance.
+    vad_mode = os.environ.get("MUSETUBE_WHISPER_VAD", "on").lower()
+    if vad_mode == "off":
+        segments, _info = model.transcribe(audio, language="ja", vad_filter=False)
+    elif vad_mode == "sensitive":
+        segments, _info = model.transcribe(
+            audio, language="ja", vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 300, "speech_pad_ms": 400})
+    else:
+        segments, _info = model.transcribe(audio, language="ja", vad_filter=True)
     cues = []
     for seg in segments:
         text = (seg.text or "").strip()

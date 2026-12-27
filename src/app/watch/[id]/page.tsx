@@ -23,6 +23,18 @@ import path from "node:path";
 
 export const dynamic = "force-dynamic";
 
+/** Viewer-facing label for a video without subtitles (status only —
+ * publication is never gated on subtitles). */
+function subtitleStateLabel(state: string | undefined): string {
+  switch (state) {
+    case "no_speech": return "なし（発話が検出されなかったため自動生成できませんでした）";
+    case "failed": return "なし（自動生成に失敗しました）";
+    case "processing": return "なし（自動文字起こし処理中）";
+    case "pending": return "なし（自動文字起こし待ち）";
+    default: return "なし";
+  }
+}
+
 type CommentRow = {
   id: number; body: string; created_at: string; parent_id: number | null; channel_id: number;
   handle: string; name: string; color: string; bio: string; ch_created: string;
@@ -251,9 +263,10 @@ export default async function Watch({
             {v.language && <>言語：{v.language.label}</>}
             {v.language && v.hasSubtitles && " ・ "}
             {v.hasSubtitles && <>字幕（CC）：あり{v.subtitleAuto ? "（自動生成）" : ""}</>}
+            {!v.hasSubtitles && v.language && <> ・ 字幕（CC）：{subtitleStateLabel(v.subtitleState)}</>}
           </p>
         ) : (
-          <p className="mt-2 text-xs text-neutral-500" data-testid="watch-langsubs">字幕（CC）：なし</p>
+          <p className="mt-2 text-xs text-neutral-500" data-testid="watch-langsubs">字幕（CC）：{subtitleStateLabel(v.subtitleState)}</p>
         )}
         {series && (
           <nav className="mt-4 rounded-xl bg-neutral-900 p-3 text-sm ring-1 ring-white/10" data-testid="series-nav" aria-label="シリーズ">
