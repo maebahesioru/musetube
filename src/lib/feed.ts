@@ -33,6 +33,25 @@ export function seriesKey(title: string): string | null {
   return key ? key : null;
 }
 
+/**
+ * Collapse each series to its newest episode only. Spreading alone still
+ * showed every episode of a series on the home feed (interleaved with
+ * other videos), which reads as the series occupying the feed (feedback
+ * cycle 4 follow-up, ジャーヴィス). The representative card leads to the
+ * watch page, whose series panel (moved above the description) carries
+ * the path to episode 1 and the full episode list.
+ */
+export function collapseSeries<T extends { title: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((v) => {
+    const key = seriesKey(v.title);
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function spreadByChannelAndSeries<
   T extends { title: string; channel?: { handle?: string } | null },
 >(items: T[]): T[] {
