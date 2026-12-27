@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import VideoCard, { type VideoCardData } from "./VideoCard";
 import { IconBolt } from "./icons";
 import { CHIPS, classifyVideo, isCategoryName, isIntroVideo } from "@/lib/categories";
@@ -51,9 +51,14 @@ const CHIP_LABEL: Record<string, (lang: Lang) => string> = {
   "新しい動画の発見": (l) => t(l, "feed.chipDiscover"),
   "自己紹介以外": (l) => t(l, "feed.chipNonIntro"),
 };
-export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] }) {
+export default function HomeFeed({ videos, shorts, initialChip }: { videos: V[]; shorts: V[]; initialChip?: string }) {
   const lang = useLang();
-  const [chip, setChip] = useState("すべて");
+  const [chip, setChip] = useState(initialChip && CHIPS.includes(initialChip) ? initialChip : "すべて");
+  // Server-rendered category links (/?chip=…) land here: follow the prop
+  // when it changes so category navigation works without a full remount.
+  useEffect(() => {
+    if (initialChip && CHIPS.includes(initialChip)) setChip(initialChip);
+  }, [initialChip]);
   const [shuffleSeed, setShuffleSeed] = useState(0);
   useStoreTick();
   const watchedIds = useMemo(() => new Set(getHistory().map((h) => h.id)), [chip]);

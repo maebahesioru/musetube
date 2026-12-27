@@ -40,7 +40,12 @@ export function isIntroVideo(v: ClassifiableVideo): boolean {
   const title = v.title || "";
   if (/自己紹介|はじめまして/.test(title)) return true;
   const desc = v.description || "";
-  return /自己紹介/.test(desc) || /初投稿(です|の|動画)/.test(desc) || /はじめまして/.test(desc.slice(0, 60));
+  // A bare 「初投稿です」 in the description is NOT enough: a channel's
+  // first upload with a greeting was classified as 自己紹介 even when the
+  // video itself is a regular work (uploader's own report, cycle 4
+  // follow-up: 「【ヒカマニ】GPT.」). Require an actual introduction
+  // signal — 自己紹介 in the description, or a greeting at its head.
+  return /自己紹介/.test(desc) || /はじめまして/.test(desc.slice(0, 60));
 }
 
 export function isCategoryName(s: string): s is CategoryName {

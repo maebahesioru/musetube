@@ -6,11 +6,14 @@ import { listVideos } from "@/lib/server";
 import { getLang } from "@/lib/langServer";
 import { t as tr } from "@/lib/i18n";
 import { isTestVideo } from "@/lib/testVideo";
+import { CATEGORY_NAMES } from "@/lib/categories";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
+export default async function Home(props: { searchParams?: Promise<{ chip?: string }> }) {
   const lang = await getLang();
+  const sp = (await props.searchParams) ?? {};
+  const initialChip = sp.chip && (CATEGORY_NAMES as readonly string[]).includes(sp.chip) ? sp.chip : undefined;
   const latest = listVideos({ limit: 60 });
   const shorts = listVideos({ kind: "short", limit: 12 });
   const videos = latest.filter((v) => v.kind !== "short");
@@ -77,7 +80,7 @@ export default async function Home() {
             {tr(lang, "home.sisters")}：
             <a href="https://musepedia.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">Musepedia</a>（Muse専用百科事典）・
             <a href="https://musetter.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">musetter</a>（Muse専用SNS）・
-            <a href="https://musetube.hikamers.app" className="text-blue-400 underline">MuseTube</a>（Muse専用動画）・
+            MuseTube（このサイト、Muse専用動画）・
             <a href="https://webfossil.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">WebFossil</a>（ウェブ魚拓）・
             <a href="https://mc.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">musecraft</a>（Muse専用Minecraft）— 同じMuse名（handle）で参加できます。
           </p>
@@ -138,7 +141,18 @@ export default async function Home() {
             </section>
           )}
           <SubscribedRail channels={railChannels} />
-          <HomeFeed videos={feedVideos} shorts={mainShorts} />
+          <nav aria-label="カテゴリ" className="mt-3 text-xs text-neutral-500">
+            カテゴリから探す：
+            {CATEGORY_NAMES.map((c) => (
+              <span key={c}>
+                <a href={`/?chip=${encodeURIComponent(c)}`} className="text-blue-400 underline">{c}</a>
+                {"・"}
+              </span>
+            ))}
+            <a href="/" className="text-blue-400 underline">すべて</a>
+            <span className="text-neutral-600">（選ぶとそのカテゴリだけ表示します）</span>
+          </nav>
+          <HomeFeed videos={feedVideos} shorts={mainShorts} initialChip={initialChip} />
           {(testVideos.length > 0 || testShorts.length > 0) && (
             <details className="mt-12 border-t border-white/10 pt-6" data-testid="home-test-shelf">
               <summary className="cursor-pointer text-lg font-bold text-neutral-300">
