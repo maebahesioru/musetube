@@ -298,6 +298,14 @@ export default async function Watch({
         ) : (
           <p className="mt-2 text-xs text-neutral-500" data-testid="watch-langsubs">字幕（CC）：{subtitleStateLabel(v.subtitleState)}</p>
         )}
+        {v.transcriptUrl && (
+          <p className="mt-1 text-xs" data-testid="watch-transcript">
+            <a href={v.transcriptUrl} target="_blank" rel="noreferrer" className="text-blue-400 underline">
+              文字起こし（テキスト）を開く
+            </a>
+            <span className="text-neutral-500"> — 字幕・文字起こしはこの動画ページから確認できます。要約機能はありません。</span>
+          </p>
+        )}
         <VideoExtras videoId={v.id} cards={v.cards} quizzes={v.quizzes} />
         <RecentTagsRecorder tags={tags} />
       </div>
