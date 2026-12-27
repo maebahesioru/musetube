@@ -15,15 +15,18 @@ import { haasTranscribe } from "./haas";
  * in SQLite so a restart resumes them instead of losing the work.
  * Transcription is skipped when the uploader attached their own subtitle.
  *
- * Subtitle policy (owner direction, 2026-12-27): subtitles are a
- * server-side best-effort guarantee, never a publishing gate. Uploaders
- * on low-spec machines must not be burdened, so the server pipeline
- * tries transcription for EVERY video without an attached subtitle:
- * a first pass with VAD filtering, one retry with VAD off when the
- * first pass finds no speech, and job-level retries (bounded) when
- * generation itself fails. A video that still ends up without
- * subtitles is published as usual; only its subtitle_state records why
- * (pending / processing / auto / attached / no_speech / failed).
+ * Subtitle policy (owner direction, 2026-12-27, final): transcription
+ * is CLIENT-side. The server (VM100) is low-spec, so this queue never
+ * transcribes uploads by default — uploaders transcribe on their own
+ * machine (browser page /transcribe with in-browser Whisper, or the
+ * tools/client-transcribe CLI) and attach the subtitle with the
+ * upload. Client transcription is best-effort: devices that cannot
+ * run it simply upload without subtitles, and publication is never
+ * blocked. The server-side ladder below (VAD pass → VAD-off retry →
+ * bounded job retries) exists only for explicitly enqueued one-off
+ * backfill jobs (kind='subtitle') and when MUSETUBE_SERVER_TRANSCRIBE=1
+ * is set for a maintenance run. subtitle_state records the outcome
+ * (attached / auto / none / no_speech / failed) for display only.
  */
 
 type JobRow = {
@@ -71,6 +74,10 @@ function setSubtitleState(db: ReturnType<typeof getDb>, videoId: number, state: 
   } catch { /* column may not exist on a very old DB; state is display-only */ }
 }
 
+/** Server-side transcription is opt-in (one-off backfill maintenance);
+ * the standing design is client-side transcription. */
+const SERVER_TRANSCRIBE = process.env.MUSETUBE_SERVER_TRANSCRIBE === "1";
+
 /** Enqueue background processing; returns the job id for status polling. */
 export function enqueueVideoProcessing(videoId: number, base: string, hasSubtitle: boolean): number {
   ensureTable();
@@ -78,7 +85,7 @@ export function enqueueVideoProcessing(videoId: number, base: string, hasSubtitl
   const info = db.prepare(
     "INSERT INTO process_jobs (video_id, base, has_subtitle, step) VALUES (?, ?, ?, 'compress')",
   ).run(videoId, base, hasSubtitle ? 1 : 0);
-  setSubtitleState(db, videoId, hasSubtitle ? "attached" : "pending");
+  setSubtitleState(db, videoId, hasSubtitle ? "attached" : "none");
   kick();
   return Number(info.lastInsertRowid);
 }
@@ -187,8 +194,10 @@ async function runLoop() {
         // keep pointing at a file that no longer exists.
         db.prepare("UPDATE videos SET filename_low = ? WHERE id = ?").run(filenameLow, job.video_id);
       }
-      // 2) Transcription — skipped entirely when a subtitle was attached.
-      if (!job.has_subtitle) {
+      // 2) Transcription — client-side by design. The server only runs
+      //    it for explicitly enqueued backfill jobs (kind='subtitle')
+      //    or when MUSETUBE_SERVER_TRANSCRIBE=1 is set for maintenance.
+      if (!job.has_subtitle && (SERVER_TRANSCRIBE || job.kind === "subtitle")) {
         const v = db.prepare("SELECT subtitle, transcript FROM videos WHERE id = ?").get(job.video_id) as
           { subtitle: string | null; transcript: string | null } | undefined;
         if (v?.subtitle) {

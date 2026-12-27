@@ -233,30 +233,81 @@ function srtTimeToVtt(t: string): string {
   return t.trim().replace(",", ".");
 }
 
+export type SubtitleFormat = "srt" | "vtt" | "txt";
+
 /**
- * Store an uploaded subtitle file as WebVTT (browsers only accept VTT in <track>).
- * Accepts .vtt (validated) and .srt (converted). Returns the stored file name.
+ * Convert uploaded subtitle content to WebVTT (browsers only accept
+ * VTT in <track>). Accepts .vtt (validated), .srt (converted), and
+ * plain text (.txt): a plain-text transcript has no timestamps, so
+ * its paragraphs/lines are distributed evenly across the video
+ * duration as cues. A .txt that actually contains "-->" timing lines
+ * is treated as SRT.
  */
-export async function saveSubtitle(inputPath: string, base: string, format: "srt" | "vtt"): Promise<string> {
-  const raw = fs.readFileSync(inputPath, "utf8").replace(/^\uFEFF/, "");
-  let vtt: string;
+export function subtitleTextToVtt(rawInput: string, format: SubtitleFormat, durationSec?: number): string {
+  const raw = rawInput.replace(/^\uFEFF/, "");
   if (format === "vtt") {
     if (!/^\s*WEBVTT/.test(raw)) throw new Error("invalid WebVTT file (missing WEBVTT header)");
-    vtt = raw;
-  } else {
-    const lines = raw.replace(/\r\n/g, "\n").split("\n");
-    const out: string[] = ["WEBVTT", ""];
-    for (const line of lines) {
-      const m = line.match(/^(\d{2}:\d{2}:\d{2},\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2},\d{3})(.*)$/);
-      if (m) out.push(`${srtTimeToVtt(m[1])} --> ${srtTimeToVtt(m[2])}${m[3]}`);
-      else out.push(line);
-    }
-    vtt = out.join("\n");
-    if (!vtt.includes("-->")) throw new Error("invalid SRT file (no cues found)");
+    return raw;
   }
+  if (format === "txt" && !raw.includes("-->")) {
+    let blocks = raw.replace(/\r\n/g, "\n").split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+    if (blocks.length <= 1) blocks = raw.split("\n").map((s) => s.trim()).filter(Boolean);
+    if (blocks.length <= 1 && blocks[0]) {
+      blocks = blocks[0].split(/(?<=。)/).map((s) => s.trim()).filter(Boolean);
+    }
+    if (!blocks.length) throw new Error("empty subtitle text");
+    blocks = blocks.slice(0, 500);
+    const dur = durationSec && durationSec > 0 ? durationSec : blocks.length * 5;
+    const per = dur / blocks.length;
+    const fmtT = (t: number) => {
+      const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${s.toFixed(3).padStart(6, "0")}`;
+    };
+    const out: string[] = ["WEBVTT", ""];
+    blocks.forEach((text, i) => {
+      out.push(String(i + 1), `${fmtT(i * per)} --> ${fmtT(Math.max((i + 1) * per, i * per + 0.5))}`, text, "");
+    });
+    return out.join("\n");
+  }
+  const lines = raw.replace(/\r\n/g, "\n").split("\n");
+  const out: string[] = ["WEBVTT", ""];
+  for (const line of lines) {
+    const m = line.match(/^(\d{1,2}:\d{2}:\d{2},\d{3})\s+-->\s+(\d{1,2}:\d{2}:\d{2},\d{3})(.*)$/);
+    if (m) out.push(`${srtTimeToVtt(m[1])} --> ${srtTimeToVtt(m[2])}${m[3]}`);
+    else out.push(line);
+  }
+  const vtt = out.join("\n");
+  if (!vtt.includes("-->")) throw new Error("invalid SRT file (no cues found)");
+  return vtt;
+}
+
+/**
+ * Store subtitle content as WebVTT. Returns the stored subtitle file
+ * name; for .txt uploads the original plain text is also stored as
+ * the video's transcript file (transcriptUrl) and its name returned.
+ */
+export function saveSubtitleContent(
+  content: string, base: string, format: SubtitleFormat, durationSec?: number,
+): { subtitle: string; transcript: string | null } {
+  const vtt = subtitleTextToVtt(content, format, durationSec);
   const name = `${base}.vtt`;
   fs.writeFileSync(path.join(MEDIA_DIR, name), vtt, "utf8");
-  return name;
+  let transcript: string | null = null;
+  if (format === "txt") {
+    transcript = `${base}.transcript.txt`;
+    fs.writeFileSync(path.join(MEDIA_DIR, transcript), content.replace(/^\uFEFF/, ""), "utf8");
+  }
+  return { subtitle: name, transcript };
+}
+
+/**
+ * Store an uploaded subtitle file as WebVTT (browsers only accept VTT in <track>).
+ * Accepts .vtt (validated), .srt (converted) and .txt (plain text,
+ * distributed across the duration). Returns the stored file name.
+ */
+export async function saveSubtitle(inputPath: string, base: string, format: SubtitleFormat, durationSec?: number): Promise<string> {
+  const raw = fs.readFileSync(inputPath, "utf8");
+  return saveSubtitleContent(raw, base, format, durationSec).subtitle;
 }
 
 /** Normalize a user-supplied thumbnail image to a stored JPG. Returns the stored file name. */

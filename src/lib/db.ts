@@ -104,7 +104,7 @@ function getDb(): DatabaseSync {
     db.exec(`UPDATE videos SET subtitle_state = CASE
       WHEN subtitle IS NOT NULL AND subtitle_auto = 1 THEN 'auto'
       WHEN subtitle IS NOT NULL THEN 'attached'
-      ELSE 'pending' END
+      ELSE 'none' END
       WHERE subtitle_state IS NULL`);
   }
   if (!has("file_hash")) db.exec("ALTER TABLE videos ADD COLUMN file_hash TEXT NOT NULL DEFAULT ''");
@@ -388,12 +388,12 @@ export function publicVideo(v: VideoRow) {
     subtitle: v.subtitle ? `/media/${v.subtitle}` : null,
     subtitleAuto: !!v.subtitle_auto,
     hasSubtitles: !!v.subtitle,
-    // Subtitle pipeline state (server-side best effort): attached /
-    // auto = requirement met; pending / processing = the queue will
-    // (re)try; no_speech = no detectable speech (BGM/SE only);
-    // failed = generation failed after retries. Publication is never
-    // blocked on this — it is a status display only.
-    subtitleState: (v.subtitle_state as string | null) || (v.subtitle ? (v.subtitle_auto ? "auto" : "attached") : "pending"),
+    // Subtitle state (display only; publication is never gated on
+    // subtitles): attached = uploader/client-side subtitle, auto =
+    // server-generated (legacy or one-off backfill), none = no
+    // subtitle, pending / processing = backfill job in flight,
+    // no_speech = no detectable speech, failed = generation failed.
+    subtitleState: (v.subtitle_state as string | null) || (v.subtitle ? (v.subtitle_auto ? "auto" : "attached") : "none"),
     transcriptUrl: v.transcript ? `/media/${v.transcript}` : null,
     duration: v.duration, width: v.width, height: v.height,
     kind: v.kind, views: v.views, likes: likes.n, dislikes: dislikes.n, commentCount: comments.n,

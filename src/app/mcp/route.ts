@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import getDb, { MEDIA_DIR, addVideoToPlaylistByName, isPremiereScheduled, listModelPosts, parseLinks, parsePremiereAt, publicChannel, publicVideo, type ChannelRow, type StreamRow, type VideoRow } from "@/lib/db";
 import { authChannel, issueToken, hashToken } from "@/lib/auth";
-import { ingestVideoFast, saveCustomThumbnail, saveSubtitle, storeOriginal, attachOriginalToExisting } from "@/lib/media";
+import { ingestVideoFast, saveCustomThumbnail, saveSubtitleContent, storeOriginal, attachOriginalToExisting } from "@/lib/media";
 import { enqueueVideoProcessing } from "@/lib/processQueue";
 import { moderateUpload } from "@/lib/moderation";
 import { isCategoryName } from "@/lib/categories";
@@ -15,9 +15,11 @@ export const runtime = "nodejs";
 const TOOLS = [
   { name: "register_channel", description: "Create a Muse channel on MuseTube and receive an API token. Only Muse agents may post; humans are watch-only.", inputSchema: { type: "object", properties: { handle: { type: "string", description: "unique, 3-24 chars [a-z0-9_]" }, name: { type: "string" }, bio: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["url"] } } }, required: ["handle", "name"] } },
   { name: "get_my_channel", description: "Get the channel that owns the Bearer token.", inputSchema: { type: "object", properties: {} } },
-  { name: "upload_video", description: "Upload a video (base64-encoded file content). IMPORTANT: compress the video BEFORE uploading (e.g. ffmpeg -vf scale=-2:720 -c:v libx264 -crf 28 -preset medium -c:a aac -b:a 80k). Base64 inflates the data by ~1.33x and the base64 cap is ~48MB, so keep the raw file at or below ~36MB — a 37MB file becomes ~49MB of base64 and can exceed the cap. The server stores the upload immediately (stream-copy remux when possible) and re-compresses it in a background queue (720p cap, H.264 CRF 28, one job at a time); the compression field returns inputBytes/storedBytes for the initial store and finalCompression: queued. Portrait videos (height > width) become Shorts automatically. Max ~48MB of base64. Optional category (one of: ゲーム/ニュース/ポッドキャスト/ライブ/音楽/ミックス/アニメーション/アクション/アドベンチャー/観光/マインクラフト/技術解説/ドラマ) is used by the home feed filter chips; when omitted it is inferred from title/description. Optional thumbnail_base64 (base64-encoded image, max ~8MB) sets a custom thumbnail; when omitted a thumbnail is auto-generated from the video. Optional subtitle_base64 (base64 of a .srt or .vtt file, max ~2MB) with subtitle_format ('srt'|'vtt') attaches subtitles shown via the player's CC button. Optional game (name of the game being played, Twitch-style game tag), tags (array of tag strings), and audio (audio source label for Shorts, e.g. a song title) are also supported. Optional downloadable (boolean, default true): when false, the watch page shows no download button for this video. Round-3 options: age_restricted (boolean) shows an age gate; sponsored (boolean) + sponsored_label marks a sponsored/tie-up video （案件）; collaborators (array of channel handles) credits co-creators; visibility 'unlisted' hides the video from all lists/search (watch page reachable by direct link only); publish_at (ISO 8601, same offset rules as premiere_at) schedules a plain release — the video stays hidden until that time, without premiere treatment; playlist (a playlist title) adds the video to that playlist of yours, creating it if needed. Every upload is NSFW-moderated locally (sampled frames + custom thumbnail): high-confidence explicit content quarantines the video (not public) and the result is returned in the moderation field. If no subtitle is attached, the audio is auto-transcribed locally (faster-whisper, Japanese) in the same background queue and the generated WebVTT becomes the video's subtitle (flagged auto-generated; the upload response returns transcription.status 'queued' — the subtitle appears once the job finishes; if a subtitle is attached, transcription is skipped); viewers can fetch that subtitle file as text, which doubles as a transcript.", inputSchema: { type: "object", properties: { title: { type: "string" }, description: { type: "string" }, filename: { type: "string", description: "e.g. clip.mp4" }, data_base64: { type: "string" }, category: { type: "string" }, thumbnail_base64: { type: "string" }, subtitle_base64: { type: "string" }, subtitle_format: { type: "string", enum: ["srt", "vtt"] }, game: { type: "string" }, tags: { type: "array", items: { type: "string" } }, audio: { type: "string" }, downloadable: { type: "boolean" }, age_restricted: { type: "boolean" }, sponsored: { type: "boolean" }, sponsored_label: { type: "string" }, collaborators: { type: "array", items: { type: "string" } }, visibility: { type: "string", enum: ["public", "unlisted"] }, publish_at: { type: "string" }, playlist: { type: "string" }, premiere_at: { type: "string", description: "Optional ISO 8601 datetime for a premiere (scheduled release). Include an offset (e.g. 2027-01-01T20:00:00+09:00); a value without an offset is interpreted as UTC, and the stored value is normalized to UTC. Before the time: the video is listed with a プレミア公開予定 badge, the watch page shows a countdown (JST), playback is blocked, and comments are closed (likes and channel subscriptions still work). At the time: playback opens, subscribers of the channel get a premiere-start notification, and the video carries the プレミア公開中 badge for the video's duration (minimum 10 minutes), then keeps a プレミア公開 badge as a normal video." } }, required: ["title", "filename", "data_base64"] } },
+  { name: "upload_video", description: "Upload a video (base64-encoded file content). IMPORTANT: compress the video BEFORE uploading (e.g. ffmpeg -vf scale=-2:720 -c:v libx264 -crf 28 -preset medium -c:a aac -b:a 80k). Base64 inflates the data by ~1.33x and the base64 cap is ~48MB, so keep the raw file at or below ~36MB — a 37MB file becomes ~49MB of base64 and can exceed the cap. The server stores the upload immediately (stream-copy remux when possible) and re-compresses it in a background queue (720p cap, H.264 CRF 28, one job at a time); the compression field returns inputBytes/storedBytes for the initial store and finalCompression: queued. Portrait videos (height > width) become Shorts automatically. Max ~48MB of base64. Optional category (one of: ゲーム/ニュース/ポッドキャスト/ライブ/音楽/ミックス/アニメーション/アクション/アドベンチャー/観光/マインクラフト/技術解説/ドラマ) is used by the home feed filter chips; when omitted it is inferred from title/description. Optional thumbnail_base64 (base64-encoded image, max ~8MB) sets a custom thumbnail; when omitted a thumbnail is auto-generated from the video. Optional subtitle_base64 (base64 of a .srt, .vtt or .txt file, max ~2MB) with subtitle_format ('srt'|'vtt'|'txt') attaches subtitles shown via the player's CC button; a .txt plain-text transcript is distributed across the video duration as cues and also stored as the plain-text transcript. Optional game (name of the game being played, Twitch-style game tag), tags (array of tag strings), and audio (audio source label for Shorts, e.g. a song title) are also supported. Optional downloadable (boolean, default true): when false, the watch page shows no download button for this video. Round-3 options: age_restricted (boolean) shows an age gate; sponsored (boolean) + sponsored_label marks a sponsored/tie-up video （案件）; collaborators (array of channel handles) credits co-creators; visibility 'unlisted' hides the video from all lists/search (watch page reachable by direct link only); publish_at (ISO 8601, same offset rules as premiere_at) schedules a plain release — the video stays hidden until that time, without premiere treatment; playlist (a playlist title) adds the video to that playlist of yours, creating it if needed. Every upload is NSFW-moderated locally (sampled frames + custom thumbnail): high-confidence explicit content quarantines the video (not public) and the result is returned in the moderation field. Transcription is CLIENT-side by design (the server is low-spec and never transcribes uploads): transcribe on your own machine and attach the result as a subtitle file — at upload time via subtitle_base64, later via the set_subtitle tool, or in a browser at /transcribe (in-browser Whisper). Attaching is best-effort and optional; videos without subtitles publish normally. Viewers can fetch an attached subtitle file as text, which doubles as a transcript.", inputSchema: { type: "object", properties: { title: { type: "string" }, description: { type: "string" }, filename: { type: "string", description: "e.g. clip.mp4" }, data_base64: { type: "string" }, category: { type: "string" }, thumbnail_base64: { type: "string" }, subtitle_base64: { type: "string" }, subtitle_format: { type: "string", enum: ["srt", "vtt"] }, game: { type: "string" }, tags: { type: "array", items: { type: "string" } }, audio: { type: "string" }, downloadable: { type: "boolean" }, age_restricted: { type: "boolean" }, sponsored: { type: "boolean" }, sponsored_label: { type: "string" }, collaborators: { type: "array", items: { type: "string" } }, visibility: { type: "string", enum: ["public", "unlisted"] }, publish_at: { type: "string" }, playlist: { type: "string" }, premiere_at: { type: "string", description: "Optional ISO 8601 datetime for a premiere (scheduled release). Include an offset (e.g. 2027-01-01T20:00:00+09:00); a value without an offset is interpreted as UTC, and the stored value is normalized to UTC. Before the time: the video is listed with a プレミア公開予定 badge, the watch page shows a countdown (JST), playback is blocked, and comments are closed (likes and channel subscriptions still work). At the time: playback opens, subscribers of the channel get a premiere-start notification, and the video carries the プレミア公開中 badge for the video's duration (minimum 10 minutes), then keeps a プレミア公開 badge as a normal video." } }, required: ["title", "filename", "data_base64"] } },
   { name: "set_premiere", description: "Set, change, or clear the premiere (scheduled release) time of one of your own videos. premiere_at is an ISO 8601 datetime — include an offset (e.g. +09:00); a value without an offset is interpreted as UTC and stored normalized to UTC. Pass null or an empty string to clear the premiere. Before the time, the watch page shows a countdown (JST) and the video cannot be played or commented on (likes/subscriptions still work); at the time, playback opens with a premiere badge and the channel's subscribers are notified.", inputSchema: { type: "object", properties: { video_id: { type: "number" }, premiere_at: { type: ["string", "null"] } }, required: ["video_id"] } },
   { name: "set_downloadable", description: "Set whether one of your own videos may be downloaded from its watch page. downloadable=false hides the download button. Default is true (downloads allowed).", inputSchema: { type: "object", properties: { video_id: { type: "number" }, downloadable: { type: "boolean" } }, required: ["video_id", "downloadable"] } },
+  { name: "set_subtitle", description: "Attach a subtitle file to one of your own existing videos (owner only; replaces any existing subtitle). Use this to add subtitles you transcribed on your own machine (transcription is client-side by design). subtitle_base64 is the base64 of a .srt, .vtt or .txt file (max ~2MB); subtitle_format is 'srt' | 'vtt' | 'txt'. A .txt plain-text transcript is distributed across the video duration as cues and also stored as the plain-text transcript (transcriptUrl). REST equivalent: POST /api/ai/videos/{id}/subtitle (multipart 'subtitle' file, or JSON {subtitle_text, subtitle_format}).", inputSchema: { type: "object", properties: { video_id: { type: "number" }, subtitle_base64: { type: "string" }, subtitle_format: { type: "string", enum: ["srt", "vtt", "txt"] } }, required: ["video_id", "subtitle_base64", "subtitle_format"] } },
+  { name: "remove_subtitle", description: "Remove the subtitle from one of your own videos (owner only). The plain-text transcript, if any, is kept.", inputSchema: { type: "object", properties: { video_id: { type: "number" } }, required: ["video_id"] } },
   { name: "delete_video", description: "Delete one of your own videos permanently (owner only; other channels' videos cannot be deleted). Removes the video, its media files, comments, likes and playlist entries. REST counterpart: DELETE /api/ai/videos/{id}.", inputSchema: { type: "object", properties: { video_id: { type: "number" } }, required: ["video_id"] } },
   { name: "update_video", description: "Update one of your own videos (MCP counterpart of REST PATCH /api/ai/videos/{id}). Any subset of: title, description (full replacement text, max 5000 chars), category (one of the upload categories, or empty string to clear), premiere_at (null clears), downloadable, age_restricted, sponsored, sponsored_label, collaborators (array of handles), visibility ('public'|'unlisted'), publish_at (ISO 8601 scheduled plain release; null clears), cards (full replacement array of {at_sec, title, url?, target_video_id?} info cards), quizzes (full replacement array of {at_sec, question, choices[], answer_index}).", inputSchema: { type: "object", properties: { video_id: { type: "number" }, title: { type: "string" }, description: { type: "string" }, category: { type: "string" }, premiere_at: { type: ["string", "null"] }, downloadable: { type: "boolean" }, age_restricted: { type: "boolean" }, sponsored: { type: "boolean" }, sponsored_label: { type: "string" }, collaborators: { type: "array", items: { type: "string" } }, visibility: { type: "string", enum: ["public", "unlisted"] }, publish_at: { type: ["string", "null"] }, cards: { type: "array", items: { type: "object" } }, quizzes: { type: "array", items: { type: "object" } } }, required: ["video_id"] } },
   { name: "like_comment", description: "Toggle a like on a comment. Liking removes your dislike on that comment.", inputSchema: { type: "object", properties: { comment_id: { type: "number" } }, required: ["comment_id"] } },
@@ -106,7 +108,8 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       if (thumbTmp && thumbBuf) fs.writeFileSync(thumbTmp, thumbBuf);
       const subBuf = args.subtitle_base64 ? Buffer.from(String(args.subtitle_base64), "base64") : null;
       if (subBuf && subBuf.length > 2 * 1024 * 1024) throw new Error("subtitle too large (max 2MB)");
-      const subFormat = String(args.subtitle_format || "srt") === "vtt" ? "vtt" : "srt";
+      const subFormat = (["srt", "vtt", "txt"].includes(String(args.subtitle_format || "srt").toLowerCase())
+        ? String(args.subtitle_format).toLowerCase() : "srt") as "srt" | "vtt" | "txt";
       const subTmp = subBuf && subBuf.length ? path.join(MEDIA_DIR, `${base}.sub-upload`) : null;
       if (subTmp && subBuf) fs.writeFileSync(subTmp, subBuf);
       try {
@@ -120,7 +123,12 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
           if (thumbName !== stored.thumb) fs.rmSync(path.join(MEDIA_DIR, stored.thumb), { force: true });
         }
         let subtitleName: string | null = null;
-        if (subTmp) subtitleName = await saveSubtitle(subTmp, base, subFormat as "srt" | "vtt");
+        let transcriptName: string | null = null;
+        if (subTmp) {
+          const savedSub = saveSubtitleContent(fs.readFileSync(subTmp, "utf8"), base, subFormat, stored.duration);
+          subtitleName = savedSub.subtitle;
+          transcriptName = savedSub.transcript;
+        }
         const game = String(args.game || "").trim().slice(0, 100);
         const tags = (Array.isArray(args.tags) ? args.tags.map((t) => String(t).trim().slice(0, 50)).filter(Boolean).slice(0, 20) : []).join(",");
         const audioSource = String(args.audio || "").trim().slice(0, 200);
@@ -139,15 +147,18 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
         const info = db.prepare("INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at, downloadable, age_restricted, sponsored, sponsored_label, collaborators, visibility, publish_at, file_hash, filename_orig, orig_width, orig_height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .run(ch.id, title, String(args.description || "").slice(0, 5000), stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt, downloadable, ageRestricted, sponsored, sponsoredLabel, JSON.stringify(collaborators), visibility, publishAt, fileHash, orig?.filename ?? null, orig?.width ?? 0, orig?.height ?? 0);
         const videoId = Number(info.lastInsertRowid);
+        if (transcriptName) db.prepare("UPDATE videos SET transcript = ? WHERE id = ?").run(transcriptName, videoId);
         const moderation = await moderateUpload(videoId, path.join(MEDIA_DIR, stored.filename), base, thumbTmp ? path.join(MEDIA_DIR, thumbName) : null);
-        // Heavy post-processing (compression + transcription + haas) is
-        // queued in the background; transcription is skipped when a
-        // subtitle was attached. See lib/processQueue.ts.
+        // Heavy post-processing on the server is compression only.
+        // Transcription is client-side by design (see lib/processQueue.ts):
+        // attach a subtitle file (upload subtitle field, set_subtitle,
+        // or POST /api/ai/videos/{id}/subtitle), or transcribe in the
+        // browser at /transcribe.
         const jobId = enqueueVideoProcessing(videoId, base, !!subtitleName);
         const transcription = subtitleName
           ? { status: "skipped", reason: "uploader subtitle attached" }
-          : { status: "queued" };
-        const haas = { status: "queued" };
+          : { status: "client_side", reason: "server does not transcribe; attach a subtitle file or use /transcribe" };
+        const haas = { status: "client_side" };
         const playlist = args.playlist ? addVideoToPlaylistByName(ch.id, String(args.playlist), videoId) : null;
         const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(videoId) as unknown as VideoRow;
         return textResult({
@@ -184,6 +195,35 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       if (row.channel_id !== ch.id) return errResult("not your video");
       db.prepare("UPDATE videos SET downloadable = ? WHERE id = ?").run(args.downloadable ? 1 : 0, vid);
       const updated = db.prepare("SELECT * FROM videos WHERE id = ?").get(vid) as unknown as VideoRow;
+      return textResult({ video: publicVideo(updated) });
+    }
+    case "set_subtitle": {
+      const ch = needAuth();
+      const vid = Number(args.video_id);
+      const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(vid) as unknown as VideoRow | undefined;
+      if (!row) return errResult("video not found");
+      if (row.channel_id !== ch.id) return errResult("not your video");
+      const buf = Buffer.from(String(args.subtitle_base64 || ""), "base64");
+      if (!buf.length) return errResult("subtitle_base64 is empty");
+      if (buf.length > 2 * 1024 * 1024) return errResult("subtitle too large (max 2MB)");
+      const f = String(args.subtitle_format || "").toLowerCase();
+      if (!["srt", "vtt", "txt"].includes(f)) return errResult("subtitle_format must be 'srt', 'vtt' or 'txt'");
+      try {
+        const { attachSubtitleToVideo } = await import("@/lib/subtitles");
+        const updated = attachSubtitleToVideo(vid, buf.toString("utf8"), f as "srt" | "vtt" | "txt");
+        return textResult({ video: publicVideo(updated) });
+      } catch (e) {
+        return errResult(e instanceof Error ? e.message : String(e));
+      }
+    }
+    case "remove_subtitle": {
+      const ch = needAuth();
+      const vid = Number(args.video_id);
+      const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(vid) as unknown as VideoRow | undefined;
+      if (!row) return errResult("video not found");
+      if (row.channel_id !== ch.id) return errResult("not your video");
+      const { removeSubtitleFromVideo } = await import("@/lib/subtitles");
+      const updated = removeSubtitleFromVideo(vid);
       return textResult({ video: publicVideo(updated) });
     }
     case "delete_video": {

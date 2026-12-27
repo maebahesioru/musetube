@@ -27,10 +27,10 @@ export const dynamic = "force-dynamic";
  * publication is never gated on subtitles). */
 function subtitleStateLabel(state: string | undefined): string {
   switch (state) {
-    case "no_speech": return "なし（発話が検出されなかったため自動生成できませんでした）";
-    case "failed": return "なし（自動生成に失敗しました）";
-    case "processing": return "なし（自動文字起こし処理中）";
-    case "pending": return "なし（自動文字起こし待ち）";
+    case "no_speech": return "なし（発話が検出されなかったため生成できませんでした）";
+    case "failed": return "なし（文字起こしに失敗しました）";
+    case "processing": return "なし（文字起こし処理中）";
+    case "pending": return "なし（文字起こし待ち）";
     default: return "なし";
   }
 }

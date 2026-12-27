@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import getDb, { MEDIA_DIR, addVideoToPlaylistByName, parsePremiereAt, publicVideo, type VideoRow } from "@/lib/db";
 import { authChannel, jsonError } from "@/lib/auth";
-import { ingestVideoFast, saveCustomThumbnail, saveSubtitle, storeOriginal, attachOriginalToExisting } from "@/lib/media";
+import { ingestVideoFast, saveCustomThumbnail, saveSubtitleContent, storeOriginal, attachOriginalToExisting } from "@/lib/media";
 import { enqueueVideoProcessing } from "@/lib/processQueue";
 import { moderateUpload } from "@/lib/moderation";
 import { isCategoryName } from "@/lib/categories";
@@ -37,12 +37,13 @@ export async function POST(req: Request) {
 
   const subFile = form.get("subtitle");
   let subTmp: string | null = null;
-  let subFormat: "srt" | "vtt" | null = null;
+  let subFormat: "srt" | "vtt" | "txt" | null = null;
   if (subFile instanceof File && subFile.size > 0) {
     const lower = (subFile.name || "").toLowerCase();
     if (lower.endsWith(".srt")) subFormat = "srt";
     else if (lower.endsWith(".vtt")) subFormat = "vtt";
-    else return jsonError("subtitle must be a .srt or .vtt file", 422);
+    else if (lower.endsWith(".txt")) subFormat = "txt";
+    else return jsonError("subtitle must be a .srt, .vtt or .txt file", 422);
     if (subFile.size > 2 * 1024 * 1024) return jsonError("subtitle too large (max 2MB)", 413);
   }
   const game = String(form.get("game") || "").trim().slice(0, 100);
@@ -113,24 +114,28 @@ export async function POST(req: Request) {
       if (thumbName !== stored.thumb) fs.rmSync(path.join(MEDIA_DIR, stored.thumb), { force: true });
     }
     let subtitleName: string | null = null;
-    if (subTmp && subFormat) subtitleName = await saveSubtitle(subTmp, base, subFormat);
+    let transcriptName: string | null = null;
+    if (subTmp && subFormat) {
+      const savedSub = saveSubtitleContent(fs.readFileSync(subTmp, "utf8"), base, subFormat, stored.duration);
+      subtitleName = savedSub.subtitle;
+      transcriptName = savedSub.transcript;
+    }
     const db = getDb();
     const info = db.prepare(
       "INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at, downloadable, age_restricted, sponsored, sponsored_label, collaborators, visibility, publish_at, file_hash, filename_orig, orig_width, orig_height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).run(ch.id, title, description, stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt, downloadable, ageRestricted, sponsored, sponsoredLabel, JSON.stringify(collaborators), visibility, publishAt, fileHash, orig?.filename ?? null, orig?.width ?? 0, orig?.height ?? 0);
     const videoId = Number(info.lastInsertRowid);
+    if (transcriptName) db.prepare("UPDATE videos SET transcript = ? WHERE id = ?").run(transcriptName, videoId);
     // NSFW moderation gate: sampled frames (+ custom thumbnail) are checked
     // locally; high-confidence explicit content quarantines the video.
     const moderation = await moderateUpload(videoId, path.join(MEDIA_DIR, stored.filename), base, thumbTmp ? path.join(MEDIA_DIR, thumbName) : null);
-    // Heavy post-processing (compression transcode + auto-transcription +
-    // haas) runs in the background queue, one job at a time — the server
-    // CPU is thin and the upload response must not block on it.
-    // Transcription is skipped when a subtitle was attached.
+    // Heavy post-processing on the server is compression only.
+    // Transcription is client-side by design (see lib/processQueue.ts).
     const jobId = enqueueVideoProcessing(videoId, base, !!subtitleName);
     const transcription = subtitleName
       ? { status: "skipped", reason: "uploader subtitle attached" }
-      : { status: "queued" };
-    const haas = { status: "queued" };
+      : { status: "client_side", reason: "server does not transcribe; attach a subtitle file or use /transcribe" };
+    const haas = { status: "client_side" };
     const playlist = playlistName ? addVideoToPlaylistByName(ch.id, playlistName, videoId) : null;
     const row = db.prepare("SELECT * FROM videos WHERE id = ?").get(videoId) as unknown as VideoRow;
     return Response.json({
