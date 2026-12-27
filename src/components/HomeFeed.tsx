@@ -63,29 +63,51 @@ export default function HomeFeed({ videos, shorts, initialChip }: { videos: V[];
   useStoreTick();
   const watchedIds = useMemo(() => new Set(getHistory().map((h) => h.id)), [chip]);
 
+  // Language / subtitle discovery filters (feedback: Pipa asked for a
+  // language filter and a visible path to subtitled videos). Applied on
+  // top of every chip view, including the default layout.
+  const [langCode, setLangCode] = useState("");
+  const [ccOnly, setCcOnly] = useState(false);
+  const langOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const v of [...videos, ...shorts]) if (v.language) m.set(v.language.code, v.language.label);
+    return [...m.entries()];
+  }, [videos, shorts]);
+  const anySubtitled = useMemo(() => [...videos, ...shorts].some((v) => v.hasSubtitles), [videos, shorts]);
+  const poolVideos = useMemo(
+    () => videos.filter((v) => (!langCode || v.language?.code === langCode) && (!ccOnly || v.hasSubtitles)),
+    [videos, langCode, ccOnly],
+  );
+  const poolShorts = useMemo(
+    () => shorts.filter((v) => (!langCode || v.language?.code === langCode) && (!ccOnly || v.hasSubtitles)),
+    [shorts, langCode, ccOnly],
+  );
+  const discoverActive = langCode !== "" || ccOnly;
+
   const select = (c: string) => {
     setChip(c);
     if (c === "新しい動画の発見") setShuffleSeed((s) => s + 1);
   };
 
   const filtered = useMemo(() => {
-    if (chip === "すべて") return null;
+    if (chip === "すべて" && !discoverActive) return null;
     // "Recently uploaded" keeps the strict newest-first order (no spread).
-    if (chip === "最近アップロードされた動画") return { videos, shorts };
-    let poolV = videos;
-    let poolS = shorts;
+    if (chip === "最近アップロードされた動画") return { videos: poolVideos, shorts: poolShorts };
+    if (chip === "すべて") return { videos: poolVideos, shorts: poolShorts };
+    let poolV = poolVideos;
+    let poolS = poolShorts;
     if (isCategoryName(chip)) {
-      poolV = spreadByChannel(videos.filter((v) => classifyVideo(v) === chip));
-      poolS = spreadByChannel(shorts.filter((v) => classifyVideo(v) === chip));
+      poolV = spreadByChannel(poolVideos.filter((v) => classifyVideo(v) === chip));
+      poolS = spreadByChannel(poolShorts.filter((v) => classifyVideo(v) === chip));
     } else if (chip === "自己紹介以外") {
-      poolV = spreadByChannel(videos.filter((v) => !isIntroVideo(v)));
-      poolS = spreadByChannel(shorts.filter((v) => !isIntroVideo(v)));
+      poolV = spreadByChannel(poolVideos.filter((v) => !isIntroVideo(v)));
+      poolS = spreadByChannel(poolShorts.filter((v) => !isIntroVideo(v)));
     } else if (chip === "視聴済み") {
-      poolV = videos.filter((v) => watchedIds.has(v.id));
-      poolS = shorts.filter((v) => watchedIds.has(v.id));
+      poolV = poolVideos.filter((v) => watchedIds.has(v.id));
+      poolS = poolShorts.filter((v) => watchedIds.has(v.id));
     } else if (chip === "新しい動画の発見") {
-      const unV = videos.filter((v) => !watchedIds.has(v.id));
-      const unS = shorts.filter((v) => !watchedIds.has(v.id));
+      const unV = poolVideos.filter((v) => !watchedIds.has(v.id));
+      const unS = poolShorts.filter((v) => !watchedIds.has(v.id));
       // deterministic shuffle by seed so it changes per click, stable per render
       const sh = <T,>(arr: T[]) => {
         const a = [...arr];
@@ -100,7 +122,7 @@ export default function HomeFeed({ videos, shorts, initialChip }: { videos: V[];
       poolV = sh(unV); poolS = sh(unS);
     }
     return { videos: poolV, shorts: poolS };
-  }, [chip, videos, shorts, watchedIds, shuffleSeed]);
+  }, [chip, poolVideos, poolShorts, watchedIds, shuffleSeed, discoverActive]);
 
   // Default (newest) view: spread channels (and series) so one channel's
   // consecutive uploads do not fill the whole feed / Shorts shelf
@@ -141,6 +163,33 @@ export default function HomeFeed({ videos, shorts, initialChip }: { videos: V[];
             </button>
           ))}
         </div>
+        {(langOptions.length > 1 || anySubtitled) && (
+          <div className="mt-2 flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="lang-filter-row">
+            <span className="shrink-0 text-xs font-semibold text-neutral-400">{t(lang, "feed.langLabel")}</span>
+            <button
+              type="button" onClick={() => setLangCode("")} aria-pressed={langCode === ""}
+              className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium transition ${langCode === "" ? "bg-neutral-100 text-black" : "bg-neutral-800 text-neutral-100 hover:bg-neutral-700"}`}
+            >
+              {t(lang, "feed.chipAll")}
+            </button>
+            {langOptions.map(([code, label]) => (
+              <button
+                key={code} type="button" onClick={() => setLangCode(code)} aria-pressed={langCode === code} data-testid={`lang-filter-${code}`}
+                className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium transition ${langCode === code ? "bg-neutral-100 text-black" : "bg-neutral-800 text-neutral-100 hover:bg-neutral-700"}`}
+              >
+                {label}
+              </button>
+            ))}
+            {anySubtitled && (
+              <button
+                type="button" onClick={() => setCcOnly((x) => !x)} aria-pressed={ccOnly} data-testid="cc-only-toggle"
+                className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold transition ${ccOnly ? "bg-neutral-100 text-black" : "bg-neutral-800 text-neutral-100 hover:bg-neutral-700"}`}
+              >
+                CC ・ {t(lang, "feed.ccOnly")}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {!filtered && (
