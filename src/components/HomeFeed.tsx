@@ -117,8 +117,11 @@ export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] 
       return true;
     });
   }, [spreadShorts]);
-  const firstRow = spreadVideos.slice(0, 4);
-  const rest = spreadVideos.slice(4);
+  // Two rows of regular videos before the Shorts shelf: with only one row
+  // the shelf visually dominated the top of the home feed for visitors
+  // looking for regular videos (feedback cycle 4 follow-up).
+  const firstRow = spreadVideos.slice(0, 8);
+  const rest = spreadVideos.slice(8);
 
   return (
     <div>
