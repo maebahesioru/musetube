@@ -190,6 +190,44 @@ export async function compressVideoFile(base: string) {
   return { filenameLow, bytesOut: fs.statSync(outPath).size, ...meta };
 }
 
+export const ORIG_MAX_BYTES = 256 * 1024 * 1024;
+
+/**
+ * Original-retention (feedback round 3, item 9): when the uploaded source is
+ * higher resolution than the 720p stored version, keep the source itself as
+ * an additional "original" file so viewers can pick the original resolution.
+ * Conditions: source exceeds 720p (height > 720 or width > 1280), the source
+ * is already MP4-compatible (H.264 + AAC/MP3/none) so it can be kept as a
+ * lossless stream-copy remux (no re-encode), and it is at most 256MB.
+ * Returns the stored file name, or null when no original is kept.
+ */
+export async function storeOriginal(inputPath: string, base: string): Promise<{ filename: string; width: number; height: number } | null> {
+  try {
+    const meta = await probe(inputPath);
+    if (!meta.hasVideo || !mp4Compatible(meta)) return null;
+    if (!(meta.height > 720 || meta.width > 1280)) return null;
+    if (fs.statSync(inputPath).size > ORIG_MAX_BYTES) return null;
+    const name = `${base}-orig.mp4`;
+    const dest = path.join(MEDIA_DIR, name);
+    await run("ffmpeg", ["-y", "-i", inputPath, "-c", "copy", "-movflags", "+faststart", dest],
+      { maxBuffer: 1024 * 1024 * 64 });
+    if (!fs.existsSync(dest)) return null;
+    const m2 = await probe(dest);
+    return { filename: name, width: m2.width, height: m2.height };
+  } catch { return null; }
+}
+
+/**
+ * Attach an original file to an existing (deduplicated) video: used when the
+ * same file is re-uploaded after original retention was introduced. The
+ * original is stored under the existing video's own base name, so the video
+ * keeps its id and URL. Returns the stored info or null.
+ */
+export async function attachOriginalToExisting(inputPath: string, existingFilename: string): Promise<{ filename: string; width: number; height: number } | null> {
+  const base = existingFilename.replace(/\.mp4$/i, "");
+  return storeOriginal(inputPath, base);
+}
+
 /** Convert an SRT timestamp (00:01:02,500) to WebVTT (00:01:02.500). */
 function srtTimeToVtt(t: string): string {
   return t.trim().replace(",", ".");

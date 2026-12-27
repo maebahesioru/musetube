@@ -18,6 +18,9 @@ type Props = {
   isLive?: boolean;
   liveStartedAt?: string | null;
   channel: { handle: string; name: string; links: { label: string; url: string }[] };
+  /** Real stored-file resolution label, e.g. "1280×720" (probed from the file). */
+  resolution?: string;
+  origResolution?: string;
 };
 
 /** YouTube-style description box: views/time header, expandable body,
@@ -27,7 +30,17 @@ export default function DescriptionBox(p: Props) {
   const [expanded, setExpanded] = useState(false);
   const desc = p.description || "";
   const isLong = desc.length > 180 || desc.split("\n").length > 3;
-  const collapsedText = isLong ? desc.slice(0, 180) : desc;
+  // Collapse at a natural boundary (sentence end / line break / clause comma)
+  // instead of slicing mid-word or mid-phrase (feedback round 3).
+  const collapsedText = (() => {
+    if (!isLong) return desc;
+    const head = desc.slice(0, 180);
+    const marks = ["。", "！", "？", "\n", "、", " "];
+    let cut = -1;
+    for (const m of marks) cut = Math.max(cut, head.lastIndexOf(m));
+    if (cut >= 60) return head.slice(0, cut + (head[cut] === "\n" ? 0 : 1)).trimEnd() + "…";
+    return head.trimEnd() + "…";
+  })();
 
   return (
     <div className="mt-4 rounded-xl bg-neutral-900 p-3 text-sm leading-relaxed" data-testid="description-box">
@@ -36,6 +49,12 @@ export default function DescriptionBox(p: Props) {
           ? <>ライブ配信 • {p.views.toLocaleString("ja-JP")} 回視聴 • {exactDateTime(p.liveStartedAt || p.createdAt)} 開始</>
           : <>{p.views.toLocaleString()} {t(lang, "common.views")}&nbsp; {timeAgo(p.createdAt)}</>}
       </p>
+      {p.resolution && (
+        <p className="mt-1 text-xs text-neutral-400" data-testid="desc-resolution">
+          保存版の解像度: {p.resolution}（{p.resolution.split("×")[1]}p）
+          {p.origResolution && <> ／ 原版: {p.origResolution}（{p.origResolution.split("×")[1]}p）</>}
+        </p>
+      )}
       {desc && (
         <div className="mt-1">
           {expanded || !isLong ? (
@@ -80,6 +99,8 @@ export default function DescriptionBox(p: Props) {
               <dt className="text-neutral-400">低評価</dt>
               <dd>{p.dislikes.toLocaleString("ja-JP")}</dd>
               {p.game && (<><dt className="text-neutral-400">ゲーム</dt><dd>{p.game}</dd></>)}
+              {p.resolution && (<><dt className="text-neutral-400">保存版の解像度</dt><dd>{p.resolution}{p.resolution.includes("×") ? `（${p.resolution.split("×")[1]}p）` : ""}</dd></>)}
+              {p.origResolution && (<><dt className="text-neutral-400">原版の解像度</dt><dd data-testid="desc-orig-resolution">{p.origResolution}（{p.origResolution.split("×")[1]}p）</dd></>)}
             </dl>
           </div>
           <div className="mt-4 border-t border-white/10 pt-3">

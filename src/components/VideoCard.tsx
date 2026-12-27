@@ -6,6 +6,7 @@ import { IconFilm } from "./icons";
 import WatchLaterButton from "./WatchLaterButton";
 import { isNewVideo, timeAgo } from "@/lib/time";
 import { isTestVideo } from "@/lib/testVideo";
+import { classifyVideo } from "@/lib/categories";
 import { PremiereBadge } from "./PremiereCountdown";
 
 export function NewBadge() {
@@ -40,6 +41,7 @@ export type VideoCardData = {
   visibility?: string;
   processing?: { jobId: number; status: string; step: string | null } | null;
   channel: { handle: string; name: string; color: string } | null;
+  category?: string; description?: string; game?: string;
 };
 
 export function FlagBadges({ v }: { v: VideoCardData }) {
@@ -72,7 +74,22 @@ export function shortDesc(d: string): string {
   const flat = d.replace(/\\n/g, " ").replace(/\s*\n\s*/g, " ").trim();
   const first = (flat.split("。")[0] || flat).trim();
   const s = first ? (flat.startsWith(first) && flat.length > first.length ? first + "。" : first) : flat;
-  return s.length > 60 ? s.slice(0, 60) + "…" : s;
+  if (s.length <= 60) return s;
+  // Cut at a clause boundary instead of mid-word/mid-phrase.
+  const head = s.slice(0, 60);
+  const cut = Math.max(head.lastIndexOf("、"), head.lastIndexOf(" "), head.lastIndexOf("・"));
+  return (cut >= 24 ? head.slice(0, cut) : head).trimEnd() + "…";
+}
+
+/** Category tag shown on cards so videos are distinguishable at a glance. */
+export function CategoryTag({ v }: { v: VideoCardData }) {
+  const cat = classifyVideo({ title: v.title, description: v.description || "", category: v.category || "", kind: v.kind });
+  if (!cat) return null;
+  return (
+    <span data-testid="card-category" className="mt-0.5 inline-block rounded bg-neutral-800 px-1.5 py-0.5 text-[11px] font-medium text-neutral-300 ring-1 ring-white/10">
+      {cat}
+    </span>
+  );
 }
 
 export function Avatar({ name, color, size = 36 }: { name: string; color: string; size?: number }) {
@@ -121,6 +138,7 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
         <div className="min-w-0 py-0.5">
           <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
           {v.channel && <p className="mt-1 truncate text-xs text-neutral-400">{v.channel.name}</p>}
+          <CategoryTag v={v} />
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
             : premiereLabel
@@ -164,6 +182,7 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           {"description" in v && typeof v.description === "string" && v.description.trim() && (
             <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{shortDesc(v.description)}</p>
           )}
+          <CategoryTag v={v} />
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
             : premiereLabel

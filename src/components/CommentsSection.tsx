@@ -209,7 +209,8 @@ export default function CommentsSection({
   return (
     <section className="mt-6" data-testid="comments-section">
       <h2 className="font-bold">{t(lang, "comments.count").replace("{n}", String(totalCount))}</h2>
-      {/* search / filter / sort */}
+      {/* search / filter / sort — hidden entirely when there are no comments */}
+      {totalCount > 0 && (
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="flex h-9 min-w-[180px] flex-1 items-center gap-2 rounded-full border border-neutral-700 bg-[#121212] px-3 sm:max-w-xs">
           <IconSearch size={16} />
@@ -233,6 +234,7 @@ export default function CommentsSection({
           <option value="old">{t(lang, "comments.sortOld")}</option>
         </select>
       </div>
+      )}
       {premiereState === "scheduled" ? (
         <p className="mt-4 rounded-xl bg-violet-600/15 px-4 py-3 text-sm leading-relaxed text-violet-100 ring-1 ring-violet-400/30" data-testid="premiere-comment-closed">
           この動画はプレミア公開予定です。コメントは公開開始後

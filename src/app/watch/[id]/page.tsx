@@ -16,6 +16,10 @@ import VideoExtras from "@/components/VideoExtras";
 import { RecentTagsRecorder } from "@/components/RecentTags";
 import Link from "next/link";
 import { listVideos } from "@/lib/server";
+import { probe } from "@/lib/media";
+import { MEDIA_DIR } from "@/lib/db";
+import fs from "node:fs";
+import path from "node:path";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +65,20 @@ export default async function Watch({
   db.prepare("UPDATE videos SET views = views + 1 WHERE id = ?").run(id);
   const v = publicVideo({ ...row, views: row.views + 1 });
   const lang = await getLang();
+  // Real stored-file resolution: the DB width/height can disagree with the
+  // actual (compressed) file, so probe the files on disk for display.
+  let realDims = { width: v.width, height: v.height };
+  try {
+    const fp = path.join(MEDIA_DIR, row.filename);
+    if (fs.existsSync(fp)) { const m = await probe(fp); if (m.width) realDims = { width: m.width, height: m.height }; }
+  } catch { /* fall back to DB values */ }
+  let lowHeight = 0;
+  try {
+    if (row.filename_low) {
+      const lp = path.join(MEDIA_DIR, row.filename_low);
+      if (fs.existsSync(lp)) { const m = await probe(lp); lowHeight = m.height || 0; }
+    }
+  } catch { /* ignore */ }
 
   const commentRows = db.prepare(
     `SELECT c.id, c.body, c.created_at, c.parent_id, c.channel_id,
@@ -126,6 +144,8 @@ export default async function Watch({
                 nextUrl={nextVideo ? `/watch/${nextVideo.id}` : null}
                 initialTime={initialTime}
                 durationHint={v.duration}
+                realWidth={realDims.width} realHeight={realDims.height} lowHeight={lowHeight}
+                srcOriginal={v.urlOriginal} origWidth={v.origWidth} origHeight={v.origHeight}
               />
             </AgeGate>
           ) : (
@@ -139,6 +159,8 @@ export default async function Watch({
               nextUrl={nextVideo ? `/watch/${nextVideo.id}` : null}
               initialTime={initialTime}
               durationHint={v.duration}
+              realWidth={realDims.width} realHeight={realDims.height} lowHeight={lowHeight}
+              srcOriginal={v.urlOriginal} origWidth={v.origWidth} origHeight={v.origHeight}
             />
           )}
         </div>
@@ -192,6 +214,8 @@ export default async function Watch({
             tags={tags}
             likes={v.likes}
             dislikes={v.dislikes}
+            resolution={`${realDims.width}×${realDims.height}`}
+            origResolution={v.origHeight ? `${v.origWidth}×${v.origHeight}` : undefined}
             isLive={v.kind === "live"}
             liveStartedAt={v.live?.startedAt}
             channel={{ handle: v.channel.handle, name: v.channel.name, links: v.channel.links }}

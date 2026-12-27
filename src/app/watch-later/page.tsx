@@ -4,6 +4,7 @@ import VideoCard from "@/components/VideoCard";
 import { IconTrash } from "@/components/icons";
 import { getWatchLater, moveWatchLater, removeWatchLater, useStoreTick } from "@/lib/store";
 import { useAllVideos, pickByIds } from "@/lib/useVideos";
+import LoginRequired, { useLoginGate } from "@/components/LoginRequired";
 import { parseDbTime } from "@/lib/time";
 
 type SortKey = "manual" | "added-desc" | "added-asc" | "popular" | "pub-desc" | "pub-asc";
@@ -19,6 +20,7 @@ const SORTS: { key: SortKey; label: string }[] = [
 ];
 
 export default function WatchLaterPage() {
+  const gate = useLoginGate();
   useStoreTick();
   const videos = useAllVideos();
   const ids = getWatchLater(); // stored order = manual order
@@ -41,6 +43,8 @@ export default function WatchLaterPage() {
   const chipCls = (on: boolean) =>
     `rounded-lg px-3 py-1.5 text-sm font-medium transition ${on ? "btn-primary" : "bg-neutral-800 text-neutral-200 hover:bg-neutral-700"}`;
 
+  if (gate.blocked) return <LoginRequired feature="後で見る" />;
+  if (!gate.ready) return <div className="mx-auto max-w-3xl px-4 py-6"><p className="text-neutral-400">読み込み中…</p></div>;
   return (
     <div className="mx-auto max-w-[1800px] px-4 py-5">
       <h1 className="mb-1 text-xl font-bold">後で見る</h1>

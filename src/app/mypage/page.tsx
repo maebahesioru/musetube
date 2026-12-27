@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/authClient";
 import { t as tr } from "@/lib/i18n";
 import { useLang } from "@/lib/useLang";
 import LanguageSelect from "@/components/LanguageSelect";
+import LoginRequired from "@/components/LoginRequired";
 import {
   getHistory, getWatchLater, getPlaylists, getSubs, useStoreTick,
 } from "@/lib/store";
@@ -26,6 +27,8 @@ export default function MyPage() {
   if (!ready || me) {
     return <div className="mx-auto max-w-3xl px-4 py-6"><p className="text-neutral-400">読み込み中…</p></div>;
   }
+  // Unauthenticated: login-required notice instead of the guest library view.
+  return <LoginRequired feature="マイページ" />;
   const cards = [
     { href: "/history", label: tr(lang, "nav.history"), count: getHistory().length, Icon: IconHistory, unit: "件" },
     { href: "/watch-later", label: tr(lang, "nav.watchLater"), count: getWatchLater().length, Icon: IconClockLater, unit: "本" },

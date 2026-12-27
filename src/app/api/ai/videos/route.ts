@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import getDb, { MEDIA_DIR, addVideoToPlaylistByName, parsePremiereAt, publicVideo, type VideoRow } from "@/lib/db";
 import { authChannel, jsonError } from "@/lib/auth";
-import { ingestVideoFast, saveCustomThumbnail, saveSubtitle } from "@/lib/media";
+import { ingestVideoFast, saveCustomThumbnail, saveSubtitle, storeOriginal, attachOriginalToExisting } from "@/lib/media";
 import { enqueueVideoProcessing } from "@/lib/processQueue";
 import { moderateUpload } from "@/lib/moderation";
 import { isCategoryName } from "@/lib/categories";
@@ -73,7 +73,25 @@ export async function POST(req: Request) {
   {
     const db0 = getDb();
     const dup = db0.prepare("SELECT * FROM videos WHERE channel_id = ? AND file_hash = ? ORDER BY id LIMIT 1").get(ch.id, fileHash) as unknown as VideoRow | undefined;
-    if (dup) return Response.json({ video: publicVideo(dup), deduplicated: true }, { status: 200 });
+    if (dup) {
+      // Reprocess path for original retention: if this video predates
+      // original keeping and has none yet, store the re-uploaded file as
+      // its original (same video id, no duplicate entry).
+      let originalAttached = false;
+      if (!dup.filename_orig) {
+        const tmpDup = path.join(MEDIA_DIR, `${Date.now().toString(36)}-dup.upload`);
+        try {
+          fs.writeFileSync(tmpDup, fileBuf);
+          const orig = await attachOriginalToExisting(tmpDup, dup.filename);
+          if (orig) {
+            db0.prepare("UPDATE videos SET filename_orig = ?, orig_width = ?, orig_height = ? WHERE id = ?").run(orig.filename, orig.width, orig.height, dup.id);
+            originalAttached = true;
+          }
+        } catch { /* original attach is best-effort */ } finally { fs.rmSync(tmpDup, { force: true }); }
+      }
+      const row = db0.prepare("SELECT * FROM videos WHERE id = ?").get(dup.id) as unknown as VideoRow;
+      return Response.json({ video: publicVideo(row), deduplicated: true, originalAttached }, { status: 200 });
+    }
   }
   const base = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}`;
   const tmp = path.join(MEDIA_DIR, `${base}.upload`);
@@ -88,6 +106,7 @@ export async function POST(req: Request) {
   }
   try {
     const stored = await ingestVideoFast(tmp, base);
+    const orig = await storeOriginal(tmp, base);
     let thumbName = stored.thumb;
     if (thumbTmp) {
       thumbName = await saveCustomThumbnail(thumbTmp, base);
@@ -97,8 +116,8 @@ export async function POST(req: Request) {
     if (subTmp && subFormat) subtitleName = await saveSubtitle(subTmp, base, subFormat);
     const db = getDb();
     const info = db.prepare(
-      "INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at, downloadable, age_restricted, sponsored, sponsored_label, collaborators, visibility, publish_at, file_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(ch.id, title, description, stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt, downloadable, ageRestricted, sponsored, sponsoredLabel, JSON.stringify(collaborators), visibility, publishAt, fileHash);
+      "INSERT INTO videos (channel_id, title, description, filename, filename_low, thumb, duration, width, height, kind, category, subtitle, game, tags, audio_source, premiere_at, downloadable, age_restricted, sponsored, sponsored_label, collaborators, visibility, publish_at, file_hash, filename_orig, orig_width, orig_height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(ch.id, title, description, stored.filename, stored.filenameLow, thumbName, stored.duration, stored.width, stored.height, stored.kind, category, subtitleName, game, tags, audioSource, premiereAt, downloadable, ageRestricted, sponsored, sponsoredLabel, JSON.stringify(collaborators), visibility, publishAt, fileHash, orig?.filename ?? null, orig?.width ?? 0, orig?.height ?? 0);
     const videoId = Number(info.lastInsertRowid);
     // NSFW moderation gate: sampled frames (+ custom thumbnail) are checked
     // locally; high-confidence explicit content quarantines the video.

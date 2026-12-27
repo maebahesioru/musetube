@@ -16,7 +16,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ name: st
   if (/\.(mp4|webm)$/i.test(name)) {
     try {
       const db = getDb();
-      const row = db.prepare("SELECT premiere_at, publish_at, moderation FROM videos WHERE filename = ? OR filename_low = ?").get(name, name) as { premiere_at: string | null; publish_at: string | null; moderation: string } | undefined;
+      const row = db.prepare("SELECT premiere_at, publish_at, moderation FROM videos WHERE filename = ? OR filename_low = ? OR filename_orig = ?").get(name, name, name) as { premiere_at: string | null; publish_at: string | null; moderation: string } | undefined;
       if (row && (row.moderation || "ok") !== "ok") {
         return new Response("video unavailable", { status: 403 });
       }

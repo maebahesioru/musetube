@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import getDb, { MEDIA_DIR, parsePremiereAt, publicVideo, type VideoRow } from "@/lib/db";
 import { authChannel, jsonError } from "@/lib/auth";
+import { isCategoryName } from "@/lib/categories";
 export const runtime = "nodejs";
 
 /** Delete one of your own videos (owner only). Removes the DB rows and media files. */
@@ -25,7 +26,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   db.prepare("DELETE FROM video_cards WHERE video_id = ?").run(id);
   db.prepare("DELETE FROM video_quizzes WHERE video_id = ?").run(id);
   db.prepare("DELETE FROM videos WHERE id = ?").run(id);
-  for (const f of [row.filename, row.filename_low, row.thumb, row.subtitle, row.transcript]) {
+  for (const f of [row.filename, row.filename_low, (row as { filename_orig?: string | null }).filename_orig, row.thumb, row.subtitle, row.transcript]) {
     if (f) fs.rmSync(path.join(MEDIA_DIR, f), { force: true });
   }
   return Response.json({ deleted: true, id });
@@ -68,6 +69,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     sets.push("downloadable = ?"); vals.push(d ? 1 : 0);
   }
   const b = body as Record<string, unknown>;
+  if ("title" in b) { const tt = String(b.title || "").trim(); if (!tt || tt.length > 100) return jsonError("title must be 1-100 chars", 422); sets.push("title = ?"); vals.push(tt); }
+  if ("description" in b) { sets.push("description = ?"); vals.push(String(b.description ?? "").slice(0, 5000)); }
+  if ("category" in b) { const rc = String(b.category || "").trim(); sets.push("category = ?"); vals.push(isCategoryName(rc) ? rc : ""); }
   if ("age_restricted" in b || "ageRestricted" in b) { sets.push("age_restricted = ?"); vals.push(b.age_restricted ?? b.ageRestricted ? 1 : 0); }
   if ("sponsored" in b) { sets.push("sponsored = ?"); vals.push(b.sponsored ? 1 : 0); }
   if ("sponsored_label" in b || "sponsoredLabel" in b) { sets.push("sponsored_label = ?"); vals.push(String(b.sponsored_label ?? b.sponsoredLabel ?? "").slice(0, 100)); }

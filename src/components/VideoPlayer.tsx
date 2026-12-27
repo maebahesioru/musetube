@@ -18,7 +18,7 @@ function fmt(t: number) {
 const RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3, 4, 8, 16];
 const SLEEP_OPTIONS = [0, 5, 10, 15, 30, 45, 60];
 
-type PlayerSettings = { normalize: boolean; boost: boolean; ambient: boolean; rate: number; quality: "high" | "low" };
+type PlayerSettings = { normalize: boolean; boost: boolean; ambient: boolean; rate: number; quality: "orig" | "high" | "low" };
 const SETTINGS_KEY = "mt_player_settings";
 const DEFAULT_SETTINGS: PlayerSettings = { normalize: false, boost: false, ambient: false, rate: 1, quality: "high" };
 
@@ -41,9 +41,16 @@ type Props = {
   initialTime?: number;
   /** Server-known duration (seconds); shown until real metadata arrives. */
   durationHint?: number;
+  /** Real stored-file resolution (probed server-side from the actual file,
+   *  NOT the DB columns, which can disagree with the compressed file). */
+  realWidth?: number; realHeight?: number;
+  /** Low-variant real height (probed from the actual -480 file). */
+  lowHeight?: number;
+  /** Original (pre-compression) file, when one is kept. */
+  srcOriginal?: string | null; origWidth?: number; origHeight?: number;
 };
 
-export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, subtitleAuto, nextUrl, initialTime, durationHint }: Props) {
+export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, subtitleAuto, nextUrl, initialTime, durationHint, realWidth, realHeight, lowHeight, srcOriginal, origWidth, origHeight }: Props) {
   const router = useRouter();
   const wrapRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -62,6 +69,7 @@ export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, su
   const [flash, setFlash] = useState<"play" | "pause" | null>(null);
   const seekingRef = useRef(false);
   const [effectiveSrc, setEffectiveSrc] = useState(src);
+  const [actualH, setActualH] = useState(0); // videoHeight of the file actually loaded
   const blobUrlRef = useRef<string | null>(null);
   const restoreRef = useRef<{ time: number; playing: boolean } | null>(null);
   const fallbackTriedRef = useRef(false);
@@ -95,8 +103,9 @@ export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, su
   // record watch history (viewer-side)
   useEffect(() => { if (videoId) recordHistory(videoId); }, [videoId]);
 
+  const srcFor = (q: PlayerSettings["quality"]) => (q === "low" && srcLow ? srcLow : q === "orig" && srcOriginal ? srcOriginal : src);
   useEffect(() => {
-    setEffectiveSrc(settings.quality === "low" && srcLow ? srcLow : src);
+    setEffectiveSrc(srcFor(settings.quality));
     fallbackTriedRef.current = false;
     restoreRef.current = null;
     return () => {
@@ -113,7 +122,7 @@ export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, su
     try { if (v.seekable.length) seekableEnd = v.seekable.end(v.seekable.length - 1); } catch { /* noop */ }
     if (seekableEnd >= v.duration * 0.95) return;
     fallbackTriedRef.current = true;
-    const current = settings.quality === "low" && srcLow ? srcLow : src;
+    const current = srcFor(settings.quality);
     fetch(current)
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("fetch failed"))))
       .then((blob) => {
@@ -125,7 +134,7 @@ export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, su
         setEffectiveSrc(url);
       })
       .catch(() => { /* keep streaming playback as-is */ });
-  }, [src, srcLow, settings.quality]);
+  }, [src, srcLow, srcOriginal, settings.quality]);
 
   const poke = useCallback(() => {
     setShowUi(true);
@@ -272,14 +281,14 @@ export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, su
   useEffect(() => () => { if (sleepTimerRef.current) clearTimeout(sleepTimerRef.current); }, []);
 
   // ---- quality switch ----
-  const setQuality = (q: "high" | "low") => {
+  const setQuality = (q: PlayerSettings["quality"]) => {
     if (q === settings.quality) return;
     const v = videoRef.current;
     if (v) restoreRef.current = { time: v.currentTime, playing: !v.paused };
     if (blobUrlRef.current) { URL.revokeObjectURL(blobUrlRef.current); blobUrlRef.current = null; }
     fallbackTriedRef.current = false;
     saveSettings({ ...settings, quality: q });
-    setEffectiveSrc(q === "low" && srcLow ? srcLow : src);
+    setEffectiveSrc(srcFor(q));
   };
 
   const setRate = (r: number) => {
@@ -349,7 +358,13 @@ export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, su
   const pct = dur > 0 ? (cur / dur) * 100 : 0;
   const bufPct = dur > 0 ? (buffered / dur) * 100 : 0;
   const uiVisible = showUi || !playing;
-  const qualityLabel = settings.quality === "low" ? "480p" : "元の画質";
+  const storedLabel = realHeight ? `${realHeight}p` : realWidth ? `${realWidth}×${realHeight}` : "保存版";
+  const lowLabel = lowHeight ? `${lowHeight}p` : "480p";
+  const origLabel = origHeight ? `${origHeight}p` : "原版";
+  const measuredLabel = actualH ? `${actualH}p` : null;
+  const qualityLabel = settings.quality === "low" ? (measuredLabel ?? lowLabel)
+    : settings.quality === "orig" && srcOriginal ? `${origLabel}（原版）`
+    : `${measuredLabel ?? storedLabel}（保存版）`;
 
   const toggleRow = (label: string, on: boolean, onClick: () => void, testId?: string) => (
     <button type="button" onClick={onClick} data-testid={testId} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-white/10" aria-pressed={on}>
@@ -400,6 +415,7 @@ export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, su
         onTimeUpdate={(e) => { setCur(e.currentTarget.currentTime); setPlayerTime(e.currentTarget.currentTime); }}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
+          if (v.videoHeight) setActualH(v.videoHeight);
           handleDuration(v); setVolume(v.volume);
           v.playbackRate = settings.rate;
           applyCc(ccOn);
@@ -476,19 +492,26 @@ export default function VideoPlayer({ src, srcLow, poster, videoId, subtitle, su
           {settingsView === "quality" && (
             <>
               <button type="button" onClick={() => setSettingsView("main")} className="mb-1 flex w-full items-center gap-2 px-3 py-1.5 text-left text-neutral-300 hover:bg-white/10">‹ 画質</button>
+              {srcOriginal && (
+                <button type="button" onClick={() => setQuality("orig")} data-testid="quality-orig"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-white/10">
+                  <span className="w-5">{settings.quality === "orig" && <IconCheck size={16} />}</span>
+                  {origLabel}（原版・アップロード時の解像度）
+                </button>
+              )}
               <button type="button" onClick={() => setQuality("high")} data-testid="quality-high"
                 className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-white/10">
                 <span className="w-5">{settings.quality === "high" && <IconCheck size={16} />}</span>
-                元の画質（保存されている最高解像度）
+                {storedLabel}（保存版{realWidth && realHeight ? ` ${realWidth}×${realHeight}` : ""}）
               </button>
               {srcLow ? (
                 <button type="button" onClick={() => setQuality("low")} data-testid="quality-low"
                   className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-white/10">
                   <span className="w-5">{settings.quality === "low" && <IconCheck size={16} />}</span>
-                  480p（データ節約）
+                  {lowLabel}（データ節約）
                 </button>
               ) : (
-                <p className="px-3 py-2 text-xs leading-relaxed text-neutral-400">この動画には低画質版がありません（元の画質のみ）。</p>
+                <p className="px-3 py-2 text-xs leading-relaxed text-neutral-400">この動画には低画質版がありません（保存版{srcOriginal ? "と原版" : ""}のみ）。</p>
               )}
             </>
           )}

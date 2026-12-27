@@ -66,9 +66,15 @@ export default function NotificationBell({ channel }: { channel: AuthChannel }) 
       const j = await r.json();
       const list = (j.notifications as Notif[]) ?? [];
       setItems(list);
-      let seen = 0;
-      try { seen = Number(window.localStorage.getItem(SEEN_KEY) || 0); } catch { /* ignore */ }
-      setUnread(list.filter((n) => parseDbTime(n.at) > seen).length);
+      // Server-side read cursor is authoritative when present; the
+      // localStorage timestamp remains as a fallback for older responses.
+      if (typeof j.unreadCount === "number") {
+        setUnread(j.unreadCount);
+      } else {
+        let seen = 0;
+        try { seen = Number(window.localStorage.getItem(SEEN_KEY) || 0); } catch { /* ignore */ }
+        setUnread(list.filter((n) => parseDbTime(n.at) > seen).length);
+      }
       // Announce items that are new since the previous poll (not on first load).
       if (announce && knownRef.current) {
         for (const n of list) {
@@ -104,6 +110,8 @@ export default function NotificationBell({ channel }: { channel: AuthChannel }) 
         }
       } catch { /* ignore */ }
       try { window.localStorage.setItem(SEEN_KEY, String(Date.now())); } catch { /* ignore */ }
+      // Mark read on the server too, so the read state survives across devices.
+      void fetch("/api/ai/notifications", { method: "POST", headers: authHeaders() }).catch(() => { /* ignore */ });
       setUnread(0);
     }
   };

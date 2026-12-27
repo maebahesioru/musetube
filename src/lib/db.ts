@@ -97,6 +97,13 @@ function getDb(): DatabaseSync {
   if (!has("subtitle_auto")) db.exec("ALTER TABLE videos ADD COLUMN subtitle_auto INTEGER NOT NULL DEFAULT 0");
   if (!has("file_hash")) db.exec("ALTER TABLE videos ADD COLUMN file_hash TEXT NOT NULL DEFAULT ''");
   if (!has("transcript")) db.exec("ALTER TABLE videos ADD COLUMN transcript TEXT");
+  if (!has("filename_orig")) db.exec("ALTER TABLE videos ADD COLUMN filename_orig TEXT");
+  if (!has("orig_width")) db.exec("ALTER TABLE videos ADD COLUMN orig_width INTEGER NOT NULL DEFAULT 0");
+  if (!has("orig_height")) db.exec("ALTER TABLE videos ADD COLUMN orig_height INTEGER NOT NULL DEFAULT 0");
+  db.exec(`CREATE TABLE IF NOT EXISTS notification_reads (
+      channel_id INTEGER PRIMARY KEY REFERENCES channels(id),
+      last_read_at TEXT NOT NULL DEFAULT ''
+    );`);
   if (!has("moderation_reason")) db.exec("ALTER TABLE videos ADD COLUMN moderation_reason TEXT NOT NULL DEFAULT ''");
   db.exec(`
     CREATE TABLE IF NOT EXISTS comment_dislikes (
@@ -180,6 +187,7 @@ export interface VideoRow {
   filename: string; thumb: string | null; duration: number; width: number; height: number;
   kind: string; views: number; created_at: string; category?: string;
   subtitle?: string | null; subtitle_auto?: number; file_hash?: string; transcript?: string | null; filename_low?: string | null;
+  filename_orig?: string | null; orig_width?: number; orig_height?: number;
   game?: string; tags?: string; audio_source?: string;
   premiere_at?: string | null;
   downloadable?: number;
@@ -362,6 +370,8 @@ export function publicVideo(v: VideoRow) {
     id: v.id, title: v.title, description: v.description,
     url,
     urlLow: v.filename_low ? `/media/${v.filename_low}` : null,
+    urlOriginal: v.filename_orig ? `/media/${v.filename_orig}` : null,
+    origWidth: v.orig_width || 0, origHeight: v.orig_height || 0,
     thumbnail: v.thumb ? `/media/${v.thumb}` : null,
     subtitle: v.subtitle ? `/media/${v.subtitle}` : null,
     subtitleAuto: !!v.subtitle_auto,

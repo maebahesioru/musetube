@@ -6,6 +6,7 @@ import {
   clearHistory, getHistory, isHistoryPaused, removeHistory, setHistoryPaused, useStoreTick,
 } from "@/lib/store";
 import { useAllVideos, pickByIds } from "@/lib/useVideos";
+import LoginRequired, { useLoginGate } from "@/components/LoginRequired";
 
 type ChipKey = "all" | "video" | "short" | "podcast" | "music";
 const CHIPS: { key: ChipKey; label: string }[] = [
@@ -17,6 +18,7 @@ const CHIPS: { key: ChipKey; label: string }[] = [
 ];
 
 export default function HistoryPage() {
+  const gate = useLoginGate();
   useStoreTick();
   const videos = useAllVideos();
   const history = getHistory();
@@ -36,6 +38,8 @@ export default function HistoryPage() {
     return true;
   });
 
+  if (gate.blocked) return <LoginRequired feature="視聴履歴" />;
+  if (!gate.ready) return <div className="mx-auto max-w-3xl px-4 py-6"><p className="text-neutral-400">読み込み中…</p></div>;
   return (
     <div className="mx-auto max-w-[1800px] px-4 py-5">
       <h1 className="mb-4 text-xl font-bold">視聴履歴</h1>

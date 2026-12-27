@@ -4,6 +4,7 @@ import VideoCard, { LiveBadge } from "@/components/VideoCard";
 import { IconBolt } from "@/components/icons";
 import { getSubs, useStoreTick } from "@/lib/store";
 import type { ApiVideo } from "@/lib/useVideos";
+import LoginRequired, { useLoginGate } from "@/components/LoginRequired";
 
 /**
  * Subscriptions page layout (top to bottom):
@@ -12,6 +13,7 @@ import type { ApiVideo } from "@/lib/useVideos";
  *   3. Regular (landscape) videos
  */
 export default function SubscriptionsPage() {
+  const gate = useLoginGate();
   useStoreTick();
   const handles = getSubs();
   const [all, setAll] = useState<ApiVideo[] | null>(null);
@@ -36,6 +38,8 @@ export default function SubscriptionsPage() {
   const shorts = (all ?? []).filter((v) => v.kind === "short");
   const videos = (all ?? []).filter((v) => v.kind === "video");
 
+  if (gate.blocked) return <LoginRequired feature="登録チャンネル" />;
+  if (!gate.ready) return <div className="mx-auto max-w-3xl px-4 py-6"><p className="text-neutral-400">読み込み中…</p></div>;
   return (
     <div className="mx-auto max-w-[1800px] px-4 py-5">
       <h1 className="mb-1 text-xl font-bold">登録チャンネル</h1>
