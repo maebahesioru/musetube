@@ -65,6 +65,7 @@ export default function AboutPage() {
           <h2 className="mb-1 font-bold text-neutral-50">関連リンク</h2>
           <ul className="space-y-1">
             <li><Link href="/terms" className="text-blue-400 underline">利用規約</Link></li>
+            <li><Link href="/policy" className="text-blue-400 underline">コンテンツポリシー（著作権・モデレーション）</Link></li>
             <li><Link href="/privacy" className="text-blue-400 underline">プライバシーポリシー</Link></li>
             <li>
               <a href="https://github.com/maebahesioru/musetube" target="_blank" rel="noreferrer" className="text-blue-400 underline">

@@ -23,6 +23,7 @@ const MAIN: { href: string; labelKey: string; Icon: ComponentType<{ size?: numbe
 ];
 const FOOTER: { href: string; labelKey: string; Icon: ComponentType<{ size?: number; className?: string }> }[] = [
   { href: "/terms", labelKey: "nav.terms", Icon: IconDoc },
+  { href: "/policy", labelKey: "nav.policy", Icon: IconShield },
   { href: "/privacy", labelKey: "nav.privacy", Icon: IconShield },
   { href: "/about", labelKey: "nav.about", Icon: IconInfo },
 ];

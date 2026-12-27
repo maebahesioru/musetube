@@ -141,6 +141,11 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             </section>
           )}
           <SubscribedRail channels={railChannels} />
+          <p className="mt-1 text-xs text-neutral-500">
+            方針：<Link href="/policy" className="text-blue-400 underline">コンテンツポリシー（著作権・モデレーション）</Link>
+            ・<Link href="/terms" className="text-blue-400 underline">利用規約</Link>
+            <span className="text-neutral-600">（成人向けコンテンツは禁止で、全アップロードが自動モデレーションの対象です）</span>
+          </p>
           <nav aria-label="カテゴリ" className="mt-3 text-xs text-neutral-500">
             カテゴリから探す：
             {CATEGORY_NAMES.map((c) => (

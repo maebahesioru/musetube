@@ -52,6 +52,110 @@ export function collapseSeries<T extends { title: string }>(items: T[]): T[] {
   });
 }
 
+/**
+ * Multilingual-version grouping (feedback cycle 6, Jaya Johnson's Muse /
+ * Niuniu): the newest feed filled up with the same work uploaded once per
+ * language (e.g. one channel's Musepedia summaries in ja/en/nl), burying
+ * discovery. There is NO stored "same work" / group id in the data, so
+ * grouping uses only strong, conservative signals and never merges on a
+ * guess:
+ *
+ *  - same channel, same kind, and durations within max(6s, 15%), AND
+ *  - either the normalized full titles are identical, OR
+ *  - the normalized title heads (text before ":" / "：") are identical,
+ *    the head contains a distinctive Latin word (>= 4 letters — in
+ *    practice the shared proper noun of the work, e.g. "WerkTalent
+ *    Stadion", "Efteling", "TivoliVredenburg"), and neither title's
+ *    suffix carries an episode / part marker (Part 2, Vol.3, 第N話…)
+ *    that would mark it as a sequel rather than a version.
+ *
+ * Note: the language detector only distinguishes ja/zh/ko/en — every
+ * other Latin-script language (Dutch, German, …) is labelled "en" — so
+ * "detected languages differ" cannot be required: an en/nl pair of the
+ * same work usually carries the SAME detected code. The shared proper-
+ * noun head + near-equal duration is the discriminating signal.
+ *
+ * Known limitation, by design: versions whose title head is written only
+ * in kana/kanji (e.g. 「エフテリング：…」 vs "Efteling: …") share no
+ * Latin head and are NOT grouped — a kana-to-Latin transliteration match
+ * would false-positive. Those versions still appear as separate cards;
+ * grouping them reliably needs an uploader-supplied group id (future
+ * work), not a heuristic.
+ */
+export type LanguageGroupable = {
+  title: string;
+  duration: number;
+  kind: string;
+  channel?: { handle?: string } | null;
+  language?: { code: string } | null;
+};
+
+const normTitleText = (s: string) =>
+  s.toLowerCase().replace(/[\s　・、。，．「」『』《》【】()（）\[\]!！?？,，:：;；\-―—~〜…/／|｜]/g, "");
+
+export function titleHeadKey(title: string): string | null {
+  const head = (title.split(/[:：|｜]/)[0] ?? title).trim();
+  const norm = normTitleText(head);
+  if (norm.length < 4) return null;
+  // A distinctive Latin word is required: purely kana/kanji heads are
+  // transliterations that cannot be matched safely across languages.
+  if (!/[a-z]{4,}/.test(norm)) return null;
+  return norm;
+}
+
+function isSameWorkMultilingual(a: LanguageGroupable, b: LanguageGroupable): boolean {
+  if (a.kind !== b.kind) return false;
+  const ha = a.channel?.handle ?? "";
+  if (!ha || ha !== (b.channel?.handle ?? "")) return false;
+  const maxDur = Math.max(a.duration, b.duration);
+  if (Math.abs(a.duration - b.duration) > Math.max(6, maxDur * 0.15)) return false;
+  if (normTitleText(a.title) === normTitleText(b.title)) return true;
+  const ka = titleHeadKey(a.title);
+  if (!ka || ka !== titleHeadKey(b.title)) return false;
+  // A part/episode marker in either suffix means sequel, not version.
+  const suffix = (t: string) => t.split(/[:：|｜]/).slice(1).join(":");
+  const EPISODE_MARKER = /part|vol\.?|episode|ep\.?\s*\d|#\s*\d|第\s*\d|その\s*\d/i;
+  if (EPISODE_MARKER.test(suffix(a.title)) || EPISODE_MARKER.test(suffix(b.title))) return false;
+  return true;
+}
+
+export interface LanguageGroup<T> {
+  rep: T;
+  versions: T[];
+}
+
+/**
+ * Collapse multilingual versions of one work into a single group.
+ * The representative prefers the version matching `prefLang` (the UI
+ * language), otherwise the earliest (newest-first input: the newest)
+ * member. Groups keep the representative's position in the input order.
+ */
+export function groupLanguageVersions<T extends LanguageGroupable>(items: T[], prefLang?: string): LanguageGroup<T>[] {
+  const parent = items.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      if (isSameWorkMultilingual(items[i], items[j])) parent[find(j)] = find(i);
+    }
+  }
+  const byRoot = new Map<number, number[]>();
+  items.forEach((_, i) => {
+    const r = find(i);
+    const arr = byRoot.get(r) ?? [];
+    arr.push(i);
+    byRoot.set(r, arr);
+  });
+  const groups: LanguageGroup<T>[] = [];
+  for (const idxs of byRoot.values()) {
+    const members = idxs.map((i) => items[i]);
+    const rep =
+      (prefLang ? members.find((v) => v.language?.code === prefLang) : undefined) ?? members[0];
+    groups.push({ rep, versions: members });
+  }
+  groups.sort((g1, g2) => items.indexOf(g1.rep) - items.indexOf(g2.rep));
+  return groups;
+}
+
 export function spreadByChannelAndSeries<
   T extends { title: string; channel?: { handle?: string } | null },
 >(items: T[]): T[] {

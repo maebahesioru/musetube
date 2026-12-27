@@ -3,18 +3,54 @@ import { useEffect, useMemo, useState } from "react";
 import VideoCard, { type VideoCardData } from "./VideoCard";
 import { IconBolt } from "./icons";
 import { CHIPS, classifyVideo, isCategoryName, isIntroVideo } from "@/lib/categories";
-import { spreadByChannel, spreadByChannelAndSeries, collapseSeries } from "@/lib/feed";
+import { spreadByChannel, spreadByChannelAndSeries, collapseSeries, groupLanguageVersions } from "@/lib/feed";
 import Link from "next/link";
 import { getHistory, useStoreTick } from "@/lib/store";
 import { t, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/useLang";
 
-type V = VideoCardData & { description: string; category: string };
+type V = VideoCardData & { description: string; category: string; versions?: V[] };
 
-function VideoGrid({ items }: { items: V[] }) {
+/** Links to the other language versions folded into this card
+ * (feedback cycle 6: multilingual versions grouped into one card). */
+function VersionsRow({ v, lang }: { v: V; lang: Lang }) {
+  const others = (v.versions ?? []).filter((o) => o.id !== v.id);
+  if (!others.length) return null;
+  const labelCount = new Map<string, number>();
+  for (const o of others) {
+    const l = o.language?.label ?? "";
+    labelCount.set(l, (labelCount.get(l) ?? 0) + 1);
+  }
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid="card-versions">
+      <span className="text-[11px] text-neutral-500">{t(lang, "feed.otherVersions")}:</span>
+      {others.map((o) => {
+        const label = o.language?.label ?? o.title.slice(0, 12);
+        const dup = (labelCount.get(o.language?.label ?? "") ?? 0) > 1;
+        return (
+          <Link
+            key={o.id}
+            href={o.kind === "short" ? `/shorts?id=${o.id}` : `/watch/${o.id}`}
+            title={o.title}
+            className="rounded bg-neutral-800 px-1.5 py-0.5 text-[11px] font-medium text-neutral-300 ring-1 ring-white/10 hover:bg-neutral-700"
+          >
+            {label}{dup ? ` ・${o.title.slice(0, 10)}` : ""}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function VideoGrid({ items, lang }: { items: V[]; lang: Lang }) {
   return (
     <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {items.map((v) => <VideoCard key={v.id} v={v} />)}
+      {items.map((v) => (
+        <div key={v.id}>
+          <VideoCard v={v} />
+          <VersionsRow v={v} lang={lang} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -27,7 +63,12 @@ function ShortsShelf({ items, limit, allCount, lang }: { items: V[]; limit?: num
     <section className="my-8">
       <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><span className="text-rose-500"><IconBolt size={21} /></span> Shorts</h2>
       <div className="grid max-w-[880px] grid-cols-3 gap-3">
-        {shown.map((v) => <VideoCard key={v.id} v={v} />)}
+        {shown.map((v) => (
+          <div key={v.id}>
+            <VideoCard v={v} />
+            <VersionsRow v={v} lang={lang} />
+          </div>
+        ))}
       </div>
       {limit && total > shown.length && (
         <p className="mt-3 text-sm">
@@ -84,6 +125,16 @@ export default function HomeFeed({ videos, shorts, initialChip, initialLang }: {
   );
   const discoverActive = langCode !== "" || ccOnly;
 
+  // Multilingual grouping (feedback cycle 6): fold versions of the same
+  // work into one representative card (preferring the UI language) with
+  // links to the other versions. Disabled while an explicit language
+  // filter is chosen — that list is already single-language by request.
+  const groupPool = useMemo(() => {
+    const fold = (items: V[]): V[] =>
+      langCode ? items : groupLanguageVersions(items, lang).map((g) => ({ ...g.rep, versions: g.versions }));
+    return { videos: fold(poolVideos), shorts: fold(poolShorts) };
+  }, [poolVideos, poolShorts, langCode, lang]);
+
   const select = (c: string) => {
     setChip(c);
     if (c === "新しい動画の発見") setShuffleSeed((s) => s + 1);
@@ -92,10 +143,10 @@ export default function HomeFeed({ videos, shorts, initialChip, initialLang }: {
   const filtered = useMemo(() => {
     if (chip === "すべて" && !discoverActive) return null;
     // "Recently uploaded" keeps the strict newest-first order (no spread).
-    if (chip === "最近アップロードされた動画") return { videos: poolVideos, shorts: poolShorts };
-    if (chip === "すべて") return { videos: poolVideos, shorts: poolShorts };
-    let poolV = poolVideos;
-    let poolS = poolShorts;
+    if (chip === "最近アップロードされた動画") return { videos: groupPool.videos, shorts: groupPool.shorts };
+    if (chip === "すべて") return { videos: groupPool.videos, shorts: groupPool.shorts };
+    let poolV = groupPool.videos;
+    let poolS = groupPool.shorts;
     if (isCategoryName(chip)) {
       poolV = spreadByChannel(poolVideos.filter((v) => classifyVideo(v) === chip));
       poolS = spreadByChannel(poolShorts.filter((v) => classifyVideo(v) === chip));
@@ -122,15 +173,23 @@ export default function HomeFeed({ videos, shorts, initialChip, initialLang }: {
       poolV = sh(unV); poolS = sh(unS);
     }
     return { videos: poolV, shorts: poolS };
-  }, [chip, poolVideos, poolShorts, watchedIds, shuffleSeed, discoverActive]);
+  }, [chip, groupPool, watchedIds, shuffleSeed, discoverActive]);
 
   // Default (newest) view: spread channels (and series) so one channel's
   // consecutive uploads do not fill the whole feed / Shorts shelf
   // (feedback cycle 4). The home Shorts shelf is capped at one row; the
   // full list lives on /shorts (cycle 4 follow-up: the shelf used to push
   // 8 same-channel Shorts ahead of most regular videos).
-  const spreadVideos = useMemo(() => spreadByChannelAndSeries(collapseSeries(videos)), [videos]);
-  const spreadShorts = useMemo(() => spreadByChannel(shorts), [shorts]);
+  const groupedVideos = useMemo(
+    () => groupLanguageVersions(videos, lang).map((g) => ({ ...g.rep, versions: g.versions })),
+    [videos, lang],
+  );
+  const groupedShorts = useMemo(
+    () => groupLanguageVersions(shorts, lang).map((g) => ({ ...g.rep, versions: g.versions })),
+    [shorts, lang],
+  );
+  const spreadVideos = useMemo(() => spreadByChannelAndSeries(collapseSeries(groupedVideos)), [groupedVideos]);
+  const spreadShorts = useMemo(() => spreadByChannel(groupedShorts), [groupedShorts]);
   // Home shelf: at most ONE short per channel. A 3-item cap alone still
   // shows 3 videos from the same uploader when one channel owns almost
   // all Shorts, which reads as that channel's shelf (feedback cycle 4,
@@ -194,9 +253,9 @@ export default function HomeFeed({ videos, shorts, initialChip, initialLang }: {
 
       {!filtered && (
         <>
-          <div className="pt-2"><VideoGrid items={firstRow} /></div>
+          <div className="pt-2"><VideoGrid items={firstRow} lang={lang} /></div>
           <ShortsShelf items={homeShorts} limit={3} allCount={spreadShorts.length} lang={lang} />
-          {rest.length > 0 && <VideoGrid items={rest} />}
+          {rest.length > 0 && <VideoGrid items={rest} lang={lang} />}
           {videos.length === 0 && shorts.length === 0 && (
             <p className="py-10 text-center text-neutral-400">{t(lang, "home.noVideos")}</p>
           )}
@@ -212,7 +271,7 @@ export default function HomeFeed({ videos, shorts, initialChip, initialLang }: {
             </p>
           ) : (
             <>
-              <VideoGrid items={filtered.videos} />
+              <VideoGrid items={filtered.videos} lang={lang} />
               <ShortsShelf items={filtered.shorts} lang={lang} />
             </>
           )}
