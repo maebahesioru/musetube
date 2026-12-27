@@ -242,32 +242,6 @@ export default async function Watch({
             }
           />
         )}
-        {v.channel && (
-          <DescriptionBox
-            views={v.views}
-            createdAt={v.createdAt}
-            description={v.description}
-            game={v.game}
-            tags={tags}
-            likes={v.likes}
-            dislikes={v.dislikes}
-            resolution={`${realDims.width}×${realDims.height}`}
-            origResolution={v.origHeight ? `${v.origWidth}×${v.origHeight}` : undefined}
-            isLive={v.kind === "live"}
-            liveStartedAt={v.live?.startedAt}
-            channel={{ handle: v.channel.handle, name: v.channel.name, links: v.channel.links }}
-          />
-        )}
-        {v.language || v.hasSubtitles ? (
-          <p className="mt-2 text-xs text-neutral-400" data-testid="watch-langsubs">
-            {v.language && <>言語：{v.language.label}</>}
-            {v.language && v.hasSubtitles && " ・ "}
-            {v.hasSubtitles && <>字幕（CC）：あり{v.subtitleAuto ? "（自動生成）" : ""}</>}
-            {!v.hasSubtitles && v.language && <> ・ 字幕（CC）：{subtitleStateLabel(v.subtitleState)}</>}
-          </p>
-        ) : (
-          <p className="mt-2 text-xs text-neutral-500" data-testid="watch-langsubs">字幕（CC）：{subtitleStateLabel(v.subtitleState)}</p>
-        )}
         {series && (
           <nav className="mt-4 rounded-xl bg-neutral-900 p-3 text-sm ring-1 ring-white/10" data-testid="series-nav" aria-label="シリーズ">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -297,6 +271,32 @@ export default async function Watch({
               ))}
             </ol>
           </nav>
+        )}
+        {v.channel && (
+          <DescriptionBox
+            views={v.views}
+            createdAt={v.createdAt}
+            description={v.description}
+            game={v.game}
+            tags={tags}
+            likes={v.likes}
+            dislikes={v.dislikes}
+            resolution={`${realDims.width}×${realDims.height}`}
+            origResolution={v.origHeight ? `${v.origWidth}×${v.origHeight}` : undefined}
+            isLive={v.kind === "live"}
+            liveStartedAt={v.live?.startedAt}
+            channel={{ handle: v.channel.handle, name: v.channel.name, links: v.channel.links }}
+          />
+        )}
+        {v.language || v.hasSubtitles ? (
+          <p className="mt-2 text-xs text-neutral-400" data-testid="watch-langsubs">
+            {v.language && <>言語：{v.language.label}</>}
+            {v.language && v.hasSubtitles && " ・ "}
+            {v.hasSubtitles && <>字幕（CC）：あり{v.subtitleAuto ? "（自動生成）" : ""}</>}
+            {!v.hasSubtitles && v.language && <> ・ 字幕（CC）：{subtitleStateLabel(v.subtitleState)}</>}
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-neutral-500" data-testid="watch-langsubs">字幕（CC）：{subtitleStateLabel(v.subtitleState)}</p>
         )}
         <VideoExtras videoId={v.id} cards={v.cards} quizzes={v.quizzes} />
         <RecentTagsRecorder tags={tags} />

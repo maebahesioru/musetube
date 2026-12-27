@@ -19,3 +19,37 @@ export function spreadByChannel<T extends { channel?: { handle?: string } | null
   }
   return out;
 }
+
+/**
+ * Series key from a title: everything before the episode marker
+ * (第N集／第N話／第N话／第N回). Episodes of one series uploaded in a burst
+ * otherwise sit next to each other in the newest feed even after channel
+ * spreading, because the interleaved videos run out (feedback cycle 4:
+ * episodes 5-4-3 of one drama in a row on the home feed).
+ */
+export function seriesKey(title: string): string | null {
+  const m = title.match(/^(.*?)[\s　]*第\s*\d+\s*[集話话回]/);
+  const key = m?.[1]?.replace(/[《「『]/g, "").trim();
+  return key ? key : null;
+}
+
+export function spreadByChannelAndSeries<
+  T extends { title: string; channel?: { handle?: string } | null },
+>(items: T[]): T[] {
+  const keyOf = (v: T) => {
+    const handle = v.channel?.handle ?? "";
+    const s = seriesKey(v.title);
+    return s ? `${handle}#${s}` : handle;
+  };
+  const rest = [...items];
+  const out: T[] = [];
+  let lastKey: string | null = null;
+  while (rest.length > 0) {
+    let idx = rest.findIndex((v) => keyOf(v) !== lastKey);
+    if (idx < 0) idx = 0;
+    const [next] = rest.splice(idx, 1);
+    out.push(next);
+    lastKey = keyOf(next);
+  }
+  return out;
+}

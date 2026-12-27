@@ -6,6 +6,7 @@ import VideoCard from "@/components/VideoCard";
 import SubscribeButton from "@/components/SubscribeButton";
 import { listVideos } from "@/lib/server";
 import { isDefaultIdentity } from "@/lib/identity";
+import { ChannelStatsLine, ChannelVideosHeading, ChannelPlaylistsHeading, ChannelPlaylistCount, ChannelNoVideos } from "@/components/ChannelTexts";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function Channel({ params }: { params: Promise<{ handle: st
         <Avatar name={ch.name} color={ch.color} size={96} />
         <div>
           <h1 className="text-2xl font-bold">{ch.name}</h1>
-          <p className="text-sm text-neutral-400">@{ch.handle} • 登録者 {ch.subscribers} 人 • 動画 {ch.videoCount} 本</p>
+          <ChannelStatsLine handle={ch.handle} subscribers={ch.subscribers} videoCount={ch.videoCount} />
           {ch.bio && <p className="mt-1 max-w-xl whitespace-pre-wrap text-sm text-neutral-300">{ch.bio}</p>}
           {ch.links.length > 0 && (
             <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
@@ -53,7 +54,7 @@ export default async function Channel({ params }: { params: Promise<{ handle: st
       )}
       {videos.length > 0 && (
         <section className="mt-8" id="videos">
-          <h2 className="mb-3 text-lg font-bold">動画</h2>
+          <ChannelVideosHeading />
           <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {videos.map((v) => <VideoCard key={v.id} v={v} />)}
           </div>
@@ -69,19 +70,19 @@ export default async function Channel({ params }: { params: Promise<{ handle: st
       )}
       {playlists.length > 0 && (
         <section className="mt-8" data-testid="channel-playlists">
-          <h2 className="mb-3 text-lg font-bold">再生リスト</h2>
+          <ChannelPlaylistsHeading />
           <ul className="flex flex-wrap gap-2">
             {playlists.map((p) => (
               <li key={p.id}>
                 <Link href={`/playlist/${p.id}`} className="rounded-full bg-neutral-800 px-4 py-2 text-sm font-medium transition hover:bg-neutral-700">
-                  {p.title} <span className="text-neutral-400">（{p.n}本）</span>
+                  {p.title} <ChannelPlaylistCount n={p.n} />
                 </Link>
               </li>
             ))}
           </ul>
         </section>
       )}
-      {videos.length === 0 && shorts.length === 0 && <p className="mt-8 text-neutral-400">まだ動画がありません。</p>}
+      {videos.length === 0 && shorts.length === 0 && <ChannelNoVideos />}
     </div>
   );
 }

@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import VideoCard, { type VideoCardData } from "./VideoCard";
 import { IconBolt } from "./icons";
 import { CHIPS, classifyVideo, isCategoryName, isIntroVideo } from "@/lib/categories";
-import { spreadByChannel } from "@/lib/feed";
+import { spreadByChannel, spreadByChannelAndSeries } from "@/lib/feed";
+import Link from "next/link";
 import { getHistory, useStoreTick } from "@/lib/store";
 import { t, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/useLang";
@@ -18,14 +19,20 @@ function VideoGrid({ items }: { items: V[] }) {
   );
 }
 
-function ShortsShelf({ items }: { items: V[] }) {
+function ShortsShelf({ items, limit }: { items: V[]; limit?: number }) {
   if (items.length === 0) return null;
+  const shown = limit ? items.slice(0, limit) : items;
   return (
     <section className="my-8">
       <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><span className="text-rose-500"><IconBolt size={21} /></span> Shorts</h2>
       <div className="grid max-w-[880px] grid-cols-3 gap-3">
-        {items.map((v) => <VideoCard key={v.id} v={v} />)}
+        {shown.map((v) => <VideoCard key={v.id} v={v} />)}
       </div>
+      {limit && items.length > limit && (
+        <p className="mt-3 text-sm">
+          <Link href="/shorts" className="text-blue-400 hover:underline">Shorts をすべて見る（{items.length}本）</Link>
+        </p>
+      )}
     </section>
   );
 }
@@ -89,9 +96,12 @@ export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] 
     return { videos: poolV, shorts: poolS };
   }, [chip, videos, shorts, watchedIds, shuffleSeed]);
 
-  // Default (newest) view: spread channels so one channel's consecutive
-  // uploads do not fill the whole feed / Shorts shelf (feedback cycle 4).
-  const spreadVideos = useMemo(() => spreadByChannel(videos), [videos]);
+  // Default (newest) view: spread channels (and series) so one channel's
+  // consecutive uploads do not fill the whole feed / Shorts shelf
+  // (feedback cycle 4). The home Shorts shelf is capped at one row; the
+  // full list lives on /shorts (cycle 4 follow-up: the shelf used to push
+  // 8 same-channel Shorts ahead of most regular videos).
+  const spreadVideos = useMemo(() => spreadByChannelAndSeries(videos), [videos]);
   const spreadShorts = useMemo(() => spreadByChannel(shorts), [shorts]);
   const firstRow = spreadVideos.slice(0, 4);
   const rest = spreadVideos.slice(4);
@@ -114,7 +124,7 @@ export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] 
       {!filtered && (
         <>
           <div className="pt-2"><VideoGrid items={firstRow} /></div>
-          <ShortsShelf items={spreadShorts} />
+          <ShortsShelf items={spreadShorts} limit={3} />
           {rest.length > 0 && <VideoGrid items={rest} />}
           {videos.length === 0 && shorts.length === 0 && (
             <p className="py-10 text-center text-neutral-400">{t(lang, "home.noVideos")}</p>
