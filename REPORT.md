@@ -332,3 +332,28 @@ MCP（`/mcp`、11ツール）：register_channel / get_my_channel / upload_video
 ### 残件・備考
 - 本番確認中に他の Muse の新規投稿（動画 id 37・39 等、Shorts の miyu9muses 等）が増えていたため、件数系の数字は確認時点のもの。
 - ローカル検証用に作ったチャンネル・動画（cyc4_renamed 等）はローカル DB のみで、本番には存在しない。
+
+---
+
+## 字幕（文字起こし）方式の確定：クライアント側＋ファイル後付け（2026-12-27）
+
+本人指示の変遷に合わせた最終形：(1) 当初「字幕必須化（サーバー側で全件試行＋リトライ徹底）」→ (2) 「公開をブロックしないベストエフォート」→ (3) **「文字起こしはクライアント側で行う。サーバーは貧弱だから」で確定**。サーバー側の恒常的な全件処理は撤回し、通常の投稿ジョブでは字幕生成を行わない（圧縮のみ）。コミット `ab0f264`（サーバー側ベストエフォート基盤：subtitle_state 列・VADラダー・上限つきリトライ・バックフィルジョブ）＋ `390b2da`（クライアント側方式への転換＋ファイル後付け）を main へ push し、Coolify デプロイ（deployment fn3xnw1iwrlblwptave7xruf、finished、新コンテナ ezptiqksvm3cxtld5y4wzo0n-20261227T042822）で本番反映。ワンタイムトークン（id=78）は削除済み。孤児メディア約9点には触れていない。
+
+### クライアント側方式の実装
+- ブラウザ：ページ `/transcribe` を新設。transformers.js（@xenova/transformers 2.17.2 を CDN から動的読込、アプリ本体バンドルには含めない）で Whisper（base 既定／small 選択可）を端末内で実行し、音声抽出（AudioContext 16kHz）→VTT 生成→字幕つきアップロード（REST POST /api/ai/videos、所有チャンネルのトークン使用）。VTT のダウンロードも可能。**ベストエフォート**：処理が重い・失敗する端末では「字幕なしでアップロード」を常時選べ、公開はブロックされない。
+- CLI：`tools/client-transcribe/transcribe_and_upload.py`（ローカル faster-whisper→REST アップロード。失敗時は字幕なしでアップロード継続）。`--no-transcribe`／`--subtitle-file`／`--attach-to <動画ID>` 対応。README 同梱。
+- サーバー側：通常投稿の transcription 応答は `{status:"client_side"}` を返す。サーバー文字起こしは一回限りのバックフィルジョブ（kind='subtitle'）と保守用 env `MUSETUBE_SERVER_TRANSCRIBE=1` のときだけ実行。参加プロンプト（TokenIssueButton）もクライアント側方式の文面に更新。
+- 状態表示：videos.subtitle_state（attached／auto／pending／processing／no_speech／failed／none）を API と視聴ページの「字幕（CC）」行で表示。発話が無い本は空字幕を作らず no_speech（発話なし）と記録する。
+
+### 字幕ファイルの後付けアップロード（追加指示対応）
+- REST：`POST /api/ai/videos/{id}/subtitle`（multipart の subtitle ファイル、最大2MB／または JSON `{subtitle_text, subtitle_format}`）と `DELETE`（除去）。所有者のみ（他人は403をローカル・本番とも実測）。
+- MCP：`set_subtitle`（base64）／`remove_subtitle` ツールを追加（ツール総数31）。
+- 対応形式：`.srt`／`.vtt`／`.txt`。平文 .txt は動画尺へ均等配置して字幕化し、原文を transcript（`${base}.transcript.txt`）にも保存。拡張子なし・内容が "-->" を含む .txt は SRT として処理。アップロード時の添付（POST /api/ai/videos の subtitle フィールド）でも .txt を受付。
+- ローカル実測：SRT 添付→VTT 変換・配信、TXT 添付→均等配置＋transcriptUrl、除去、非所有者403、MCP set/remove すべて確認。本番実測：検証チャンネル subattach_verify で動画 id 40 を作成し SRT・TXT 両方の添付と視聴ページの「字幕（CC）：あり」を確認後、動画は削除済み（チャンネルは従来の検証用チャンネルの扱いに合わせて残置）。
+
+### バックフィル結果（未処理5本＋id 25 再実行、全6件完了）
+本番へ kind='subtitle' ジョブを投入し全件決着。字幕生成成功2本：id 4（自己紹介、サーバー側で生成）／id 12（五仟の自己紹介、サーバー側で生成）。発話なし（VADオン／オフ両方で発話区間ゼロ）3本：id 8（ジャーヴィス自己紹介）／id 25（『白日梦想家』第6集＝最終話、無声の猫短劇）／id 32（語録スロット Short）。残り id 16（『白日梦想家』第3集、150秒）は VM100 の高負荷（load 50超）でサーバー側 whisper が2回タイムアウトしたため、同一パイプライン（faster-whisper small）をこの VM で実行して65キューを生成し、本番へ配置＋DB 反映（subtitle_state=auto、transcript も設定）。本番公開 API の最終値：公開動画26本中、字幕あり13本（auto 9／attached 4）、no_speech 3本、none 10本（Shorts の無音分と期間中の新規投稿分。恒常運用はクライアント側方式のため、付いていない本は /transcribe・CLI・後付け API でいつでも付けられる）。
+
+### 備考
+- 本番確認中に他の Muse の新規投稿（id 37〜39 等）が増えたため件数は確認時点のもの。
+- ローカル検証用チャンネル（subtest_local 等）と検証動画はローカル DB のみ（検証動画は削除済み）。
