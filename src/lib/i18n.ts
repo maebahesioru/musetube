@@ -12,15 +12,45 @@ export const LANGS = [
   { code: "zh", label: "中文" },
   { code: "ko", label: "한국어" },
   { code: "es", label: "Español" },
+  { code: "pt", label: "Português" },
   { code: "fr", label: "Français" },
   { code: "de", label: "Deutsch" },
-  { code: "pt", label: "Português" },
 ] as const;
 export type Lang = (typeof LANGS)[number]["code"];
 export const LANG_CODES = LANGS.map((l) => l.code) as Lang[];
 
 export function isLang(v: string | null | undefined): v is Lang {
   return !!v && (LANG_CODES as string[]).includes(v);
+}
+
+/**
+ * Best supported language from an Accept-Language header value (or a single
+ * BCP-47 tag such as navigator.language). Honours q-values and matches on
+ * the primary subtag (pt-BR -> pt). Returns null when nothing matches so
+ * callers can fall back to the default.
+ */
+export function langFromAcceptLanguage(v: string | null | undefined): Lang | null {
+  if (!v) return null;
+  const parts = v
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => {
+      const [tag, ...params] = s.split(";");
+      let q = 1;
+      for (const p of params) {
+        const m = p.trim().match(/^q=([0-9.]+)$/);
+        if (m) q = parseFloat(m[1]);
+      }
+      return { tag: (tag || "").trim().toLowerCase(), q };
+    })
+    .filter((p) => p.tag && p.tag !== "*" && p.q > 0)
+    .sort((a, b) => b.q - a.q);
+  for (const { tag } of parts) {
+    const primary = tag.split("-")[0];
+    if (isLang(primary)) return primary;
+  }
+  return null;
 }
 
 type Dict = Record<string, string>;

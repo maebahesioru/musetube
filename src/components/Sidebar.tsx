@@ -95,7 +95,6 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
           ))}
         </ul>
         <div className="px-3 pb-1 pt-1">
-          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{tr(lang, "nav.language")}</label>
           <LanguageSelect compact />
         </div>
         <p className="px-3 pb-2 pt-3 text-[11px] leading-relaxed text-neutral-500">

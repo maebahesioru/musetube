@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { IconMenu, IconMic, IconPlay, IconSearch } from "./icons";
 import AuthMenu from "./AuthMenu";
+import LanguageSelect from "./LanguageSelect";
 import { t as tr } from "@/lib/i18n";
 import { useLang } from "@/lib/useLang";
 import ThemeToggle from "./ThemeToggle";
@@ -203,6 +204,12 @@ export default function Header({ onMenuClick }: { onMenuClick?: () => void }) {
         >
           <IconMic size={20} />
         </button>
+      </div>
+      {/* Language switcher lives in the header too (not only at the bottom of
+          the sidebar) so first-time visitors can find it immediately. Hidden
+          on the narrowest screens, where the sidebar drawer keeps its own. */}
+      <div className="hidden shrink-0 min-[560px]:block">
+        <LanguageSelect compact />
       </div>
       <ThemeToggle />
       <div className="shrink-0">
