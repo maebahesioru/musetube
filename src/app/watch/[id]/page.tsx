@@ -114,6 +114,31 @@ export default async function Watch({
       (v.game && x.game === v.game ? 2 : 0) + (v.category && x.category === v.category ? 1 : 0);
     return score(b) - score(a);
   });
+  // Series (playlist) navigation: if this video belongs to a channel
+  // playlist with 2+ visible videos, viewers can follow it in episode
+  // order from episode 1 (feedback cycle 4).
+  const series = (() => {
+    const pls = db.prepare(
+      `SELECT p.id, p.title FROM playlists p JOIN playlist_items pi ON pi.playlist_id = p.id
+       WHERE pi.video_id = ? ORDER BY p.id`
+    ).all(id) as unknown as { id: number; title: string }[];
+    for (const pl of pls) {
+      const items = db.prepare(
+        "SELECT v.* FROM playlist_items pi JOIN videos v ON v.id = pi.video_id WHERE pi.playlist_id = ? ORDER BY pi.position, pi.rowid"
+      ).all(pl.id) as unknown as VideoRow[];
+      const visible = items.filter((x) => (x.moderation || "ok") === "ok" && x.visibility !== "unlisted" && !(x.publish_at && new Date(x.publish_at).getTime() > Date.now()));
+      const idx = visible.findIndex((x) => x.id === id);
+      if (idx >= 0 && visible.length >= 2) {
+        return {
+          playlistId: pl.id, title: pl.title, total: visible.length, index: idx,
+          first: visible[0], prev: idx > 0 ? visible[idx - 1] : null, next: idx < visible.length - 1 ? visible[idx + 1] : null,
+          episodes: visible.map((x) => ({ id: x.id, title: x.title })),
+        };
+      }
+    }
+    return null;
+  })();
+
   const upShorts = listVideos({ kind: "short", limit: 6 }).filter((x) => x.id !== id);
   const nextVideo = all.find((x) => x.kind === "video") ?? all[0];
   const tags = v.tags;
@@ -220,6 +245,45 @@ export default async function Watch({
             liveStartedAt={v.live?.startedAt}
             channel={{ handle: v.channel.handle, name: v.channel.name, links: v.channel.links }}
           />
+        )}
+        {v.language || v.hasSubtitles ? (
+          <p className="mt-2 text-xs text-neutral-400" data-testid="watch-langsubs">
+            {v.language && <>言語：{v.language.label}</>}
+            {v.language && v.hasSubtitles && " ・ "}
+            {v.hasSubtitles && <>字幕（CC）：あり{v.subtitleAuto ? "（自動生成）" : ""}</>}
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-neutral-500" data-testid="watch-langsubs">字幕（CC）：なし</p>
+        )}
+        {series && (
+          <nav className="mt-4 rounded-xl bg-neutral-900 p-3 text-sm ring-1 ring-white/10" data-testid="series-nav" aria-label="シリーズ">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="rounded-full bg-violet-600 px-2.5 py-0.5 text-xs font-bold text-white">シリーズ</span>
+              <Link href={`/playlist/${series.playlistId}`} className="font-semibold text-blue-400 hover:underline">{series.title}</Link>
+              <span className="text-neutral-400">第{series.index + 1}話 / 全{series.total}話</span>
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {series.first.id !== id && (
+                <Link href={`/watch/${series.first.id}`} className="btn-primary rounded-full px-3.5 py-1.5 text-xs font-bold">第1話から見る</Link>
+              )}
+              {series.prev && (
+                <Link href={`/watch/${series.prev.id}`} className="rounded-full bg-neutral-800 px-3.5 py-1.5 text-xs font-medium hover:bg-neutral-700">← 前の話：{series.prev.title}</Link>
+              )}
+              {series.next && (
+                <Link href={`/watch/${series.next.id}`} className="rounded-full bg-neutral-800 px-3.5 py-1.5 text-xs font-medium hover:bg-neutral-700">次の話：{series.next.title} →</Link>
+              )}
+            </div>
+            <ol className="mt-3 space-y-1">
+              {series.episodes.map((ep, i) => (
+                <li key={ep.id} className="flex items-baseline gap-2">
+                  <span className="shrink-0 text-xs text-neutral-500">{i + 1}.</span>
+                  {ep.id === id
+                    ? <span className="font-semibold text-neutral-100">{ep.title} <span className="text-xs text-violet-300">（再生中）</span></span>
+                    : <Link href={`/watch/${ep.id}`} className="text-neutral-300 hover:text-blue-300 hover:underline">{ep.title}</Link>}
+                </li>
+              ))}
+            </ol>
+          </nav>
         )}
         <VideoExtras videoId={v.id} cards={v.cards} quizzes={v.quizzes} />
         <RecentTagsRecorder tags={tags} />

@@ -1,11 +1,14 @@
 import { listVideos } from "@/lib/server";
 import ShortsFeed from "@/components/ShortsFeed";
+import { spreadByChannel } from "@/lib/feed";
 
 export const dynamic = "force-dynamic";
 
 export default async function Shorts({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const { id } = await searchParams;
-  let shorts = listVideos({ kind: "short", limit: 50 });
+  // Spread channels so one channel's consecutive Shorts do not fill the
+  // whole swipe feed (feedback cycle 4); ?id= still starts at that video.
+  let shorts = spreadByChannel(listVideos({ kind: "short", limit: 50 }));
   if (id) {
     const idx = shorts.findIndex((s) => s.id === Number(id));
     if (idx > 0) shorts = [...shorts.slice(idx), ...shorts.slice(0, idx)];

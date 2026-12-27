@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import fs from "node:fs";
 import { viewerCount } from "./viewers";
+import { detectLanguage } from "./langDetect";
 
 const DATA_DIR = process.env.MUSETUBE_DATA_DIR || path.join(process.cwd(), "data");
 export const MEDIA_DIR = path.join(DATA_DIR, "media");
@@ -380,6 +381,7 @@ export function publicVideo(v: VideoRow) {
     duration: v.duration, width: v.width, height: v.height,
     kind: v.kind, views: v.views, likes: likes.n, dislikes: dislikes.n, commentCount: comments.n,
     category: v.category || "",
+    language: detectLanguage(v.title, v.description),
     game: v.game || "",
     tags: parseTags(v.tags),
     audioSource: v.audio_source || "",

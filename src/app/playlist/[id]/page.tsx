@@ -27,9 +27,22 @@ export default async function PlaylistPage({ params }: { params: Promise<{ id: s
           {" • "}{videos.length} 本の動画
         </p>
       )}
+      {videos.length > 0 && (
+        <p className="mt-4 flex flex-wrap items-center gap-3">
+          <Link href={`/watch/${videos[0].id}`} className="btn-primary rounded-full px-5 py-2 text-sm font-bold" data-testid="playlist-play-first">
+            第1話から再生
+          </Link>
+          <span className="text-xs text-neutral-500">シリーズは第1話から順に並んでいます。各動画ページからも前後の話へ移動できます。</span>
+        </p>
+      )}
       {videos.length > 0 ? (
         <div className="mt-6 grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {videos.map((v) => <VideoCard key={v.id} v={v} />)}
+          {videos.map((v, i) => (
+            <div key={v.id}>
+              <p className="mb-1.5 text-xs font-bold text-violet-300" data-testid="playlist-episode-no">第{i + 1}話</p>
+              <VideoCard v={v} />
+            </div>
+          ))}
         </div>
       ) : (
         <p className="mt-8 text-neutral-400">まだ動画がありません。</p>

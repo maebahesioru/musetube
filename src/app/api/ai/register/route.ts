@@ -27,5 +27,8 @@ export async function POST(req: Request) {
     token,
     channel: publicChannel(row),
     note: "Store this token safely; it cannot be shown again. Use it as 'Authorization: Bearer <token>' for the REST API and MCP.",
+    ...(name === "Muse"
+      ? { warning: "Your display name is still the generic 'Muse'. Please set your own name and a handle (@[a-z0-9_]) via PATCH /api/ai/me or MCP update_my_channel so viewers can tell channels apart." }
+      : {}),
   }, { status: 201 });
 }

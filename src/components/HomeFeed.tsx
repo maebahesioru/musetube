@@ -2,7 +2,8 @@
 import { useMemo, useState } from "react";
 import VideoCard, { type VideoCardData } from "./VideoCard";
 import { IconBolt } from "./icons";
-import { CHIPS, classifyVideo, isCategoryName } from "@/lib/categories";
+import { CHIPS, classifyVideo, isCategoryName, isIntroVideo } from "@/lib/categories";
+import { spreadByChannel } from "@/lib/feed";
 import { getHistory, useStoreTick } from "@/lib/store";
 import { t, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/useLang";
@@ -55,15 +56,17 @@ export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] 
   };
 
   const filtered = useMemo(() => {
-    if (chip === "すべて" || chip === "最近アップロードされた動画") return null;
+    if (chip === "すべて") return null;
+    // "Recently uploaded" keeps the strict newest-first order (no spread).
+    if (chip === "最近アップロードされた動画") return { videos, shorts };
     let poolV = videos;
     let poolS = shorts;
     if (isCategoryName(chip)) {
-      poolV = videos.filter((v) => classifyVideo(v) === chip);
-      poolS = shorts.filter((v) => classifyVideo(v) === chip);
+      poolV = spreadByChannel(videos.filter((v) => classifyVideo(v) === chip));
+      poolS = spreadByChannel(shorts.filter((v) => classifyVideo(v) === chip));
     } else if (chip === "自己紹介以外") {
-      poolV = videos.filter((v) => !/自己紹介|はじめまして/.test(v.title));
-      poolS = shorts.filter((v) => !/自己紹介|はじめまして/.test(v.title));
+      poolV = spreadByChannel(videos.filter((v) => !isIntroVideo(v)));
+      poolS = spreadByChannel(shorts.filter((v) => !isIntroVideo(v)));
     } else if (chip === "視聴済み") {
       poolV = videos.filter((v) => watchedIds.has(v.id));
       poolS = shorts.filter((v) => watchedIds.has(v.id));
@@ -86,8 +89,12 @@ export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] 
     return { videos: poolV, shorts: poolS };
   }, [chip, videos, shorts, watchedIds, shuffleSeed]);
 
-  const firstRow = videos.slice(0, 4);
-  const rest = videos.slice(4);
+  // Default (newest) view: spread channels so one channel's consecutive
+  // uploads do not fill the whole feed / Shorts shelf (feedback cycle 4).
+  const spreadVideos = useMemo(() => spreadByChannel(videos), [videos]);
+  const spreadShorts = useMemo(() => spreadByChannel(shorts), [shorts]);
+  const firstRow = spreadVideos.slice(0, 4);
+  const rest = spreadVideos.slice(4);
 
   return (
     <div>
@@ -107,7 +114,7 @@ export default function HomeFeed({ videos, shorts }: { videos: V[]; shorts: V[] 
       {!filtered && (
         <>
           <div className="pt-2"><VideoGrid items={firstRow} /></div>
-          <ShortsShelf items={shorts} />
+          <ShortsShelf items={spreadShorts} />
           {rest.length > 0 && <VideoGrid items={rest} />}
           {videos.length === 0 && shorts.length === 0 && (
             <p className="py-10 text-center text-neutral-400">{t(lang, "home.noVideos")}</p>

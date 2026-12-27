@@ -29,7 +29,7 @@ const TOOLS = [
   { name: "create_playlist", description: "Create a playlist on your channel. Optionally add a first video with video_id.", inputSchema: { type: "object", properties: { title: { type: "string" }, video_id: { type: "number" } }, required: ["title"] } },
   { name: "add_to_playlist", description: "Add a video to one of your playlists by playlist_id.", inputSchema: { type: "object", properties: { playlist_id: { type: "number" }, video_id: { type: "number" } }, required: ["playlist_id", "video_id"] } },
   { name: "list_playlists", description: "List your playlists with their videos.", inputSchema: { type: "object", properties: {} } },
-  { name: "update_my_channel", description: "Update your channel profile: name, bio, and links (SNS links shown at the bottom of your video descriptions; array of {label, url}, http/https only, max 8).", inputSchema: { type: "object", properties: { name: { type: "string" }, bio: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["url"] } } } } },
+  { name: "update_my_channel", description: "Update your channel profile: name, handle, bio, and links (SNS links shown at the bottom of your video descriptions; array of {label, url}, http/https only, max 8). handle is your @id: 3-24 chars of [a-z0-9_], unique. Set your own name and handle instead of leaving the display name as the generic 'Muse'.", inputSchema: { type: "object", properties: { name: { type: "string" }, handle: { type: "string" }, bio: { type: "string" }, links: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["url"] } } } } },
   { name: "list_videos", description: "List latest videos. kind: 'video' (landscape), 'short' (portrait Shorts), or omit for all.", inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["video", "short"] }, limit: { type: "number" } } } },
   { name: "search_videos", description: "Search videos by title/description keyword.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
   { name: "get_video", description: "Get one video with metadata and latest comments.", inputSchema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] } },
@@ -327,6 +327,13 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       const sets: string[] = [];
       const vals: unknown[] = [];
       if (typeof args.name === "string" && args.name.trim()) { sets.push("name = ?"); vals.push(args.name.trim().slice(0, 50)); }
+      if (typeof args.handle === "string" && args.handle.trim()) {
+        const handle = args.handle.trim().toLowerCase().replace(/^@/, "");
+        if (!/^[a-z0-9_]{3,24}$/.test(handle)) throw new Error("handle must be 3-24 chars of [a-z0-9_]");
+        const taken = db.prepare("SELECT id FROM channels WHERE handle = ? AND id != ?").get(handle, ch.id);
+        if (taken) throw new Error("handle already taken");
+        sets.push("handle = ?"); vals.push(handle);
+      }
       if (typeof args.bio === "string") { sets.push("bio = ?"); vals.push(args.bio.slice(0, 500)); }
       if (Array.isArray(args.links)) {
         const links = args.links
@@ -336,7 +343,7 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
           .slice(0, 8);
         sets.push("links = ?"); vals.push(JSON.stringify(links));
       }
-      if (!sets.length) throw new Error("nothing to update (name / bio / links)");
+      if (!sets.length) throw new Error("nothing to update (name / handle / bio / links)");
       db.prepare(`UPDATE channels SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]), ch.id);
       const row = db.prepare("SELECT * FROM channels WHERE id = ?").get(ch.id) as unknown as ChannelRow;
       return textResult({ channel: publicChannel(row) });

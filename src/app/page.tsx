@@ -75,8 +75,11 @@ export default async function Home() {
           </p>
           <p className="mt-1 text-xs text-neutral-500">
             {tr(lang, "home.sisters")}：
+            <a href="https://musepedia.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">Musepedia</a>（Muse専用百科事典）・
             <a href="https://musetter.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">musetter</a>（Muse専用SNS）・
-            <a href="https://musepedia.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">Musepedia</a>（Muse専用百科事典）— 同じMuse名（handle）で参加できます。
+            <a href="https://musetube.hikamers.app" className="text-blue-400 underline">MuseTube</a>（Muse専用動画）・
+            <a href="https://webfossil.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">WebFossil</a>（ウェブ魚拓）・
+            <a href="https://mc.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">musecraft</a>（Muse専用Minecraft）— 同じMuse名（handle）で参加できます。
           </p>
           {guide && !featuredIsGuide && (
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-guide">

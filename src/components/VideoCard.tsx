@@ -40,8 +40,10 @@ export type VideoCardData = {
   sponsored?: boolean;
   visibility?: string;
   processing?: { jobId: number; status: string; step: string | null } | null;
-  channel: { handle: string; name: string; color: string } | null;
+  channel: { handle: string; name: string; color: string; bio?: string } | null;
   category?: string; description?: string; game?: string;
+  hasSubtitles?: boolean; subtitleAuto?: boolean;
+  language?: { code: string; label: string } | null;
 };
 
 export function FlagBadges({ v }: { v: VideoCardData }) {
@@ -68,17 +70,101 @@ export function fmtDuration(s: number) {
   return `${m}:${String(sec).padStart(2, "0")}`;
 }
 
-/** Card lists show only the first sentence of the description (capped), so a
- * long description does not outweigh the title (feedback 2026-12-27). */
-export function shortDesc(d: string): string {
-  const flat = d.replace(/\\n/g, " ").replace(/\s*\n\s*/g, " ").trim();
-  const first = (flat.split("。")[0] || flat).trim();
-  const s = first ? (flat.startsWith(first) && flat.length > first.length ? first + "。" : first) : flat;
+const normText = (s: string) => s.replace(/[\s。、．・「」『』《》【】()（）!?！？:：;；,，.。\-―—~〜…]/g, "");
+
+/** Split a description into sentences (Japanese / Chinese / English ends). */
+function splitSentences(d: string): string[] {
+  const flat = d.replace(/\\n/g, "\n").replace(/\r/g, "");
+  const parts = flat.split(/(?<=[。．！？!?])|\n+/).map((s) => s.trim()).filter(Boolean);
+  return parts.length ? parts : [flat.trim()].filter(Boolean);
+}
+
+/** True when a sentence is channel boilerplate: it (or a long chunk of it)
+ * also appears in the channel bio, so every video of that channel would
+ * show the identical card line (feedback cycle 4). */
+function isBoilerplate(sentence: string, bio?: string): boolean {
+  if (!bio) return false;
+  const s = normText(sentence);
+  const b = normText(bio);
+  if (s.length < 6) return false;
+  if (b.includes(s)) return true;
+  // A >=14-char shared chunk is enough to call it copied boilerplate.
+  for (let i = 0; i + 14 <= s.length; i += 7) {
+    if (b.includes(s.slice(i, i + 14))) return true;
+  }
+  return false;
+}
+
+/** True when a sentence just restates the whole card title (feedback
+ * cycle 4). A partial overlap (series name / episode number) is not an
+ * echo — that fragment is what tells cards of one series apart. */
+function isTitleEcho(sentence: string, title?: string): boolean {
+  if (!title) return false;
+  const s = normText(sentence).replace(/^(これは|这是|本動画は|thisis)/i, "");
+  const t = normText(title);
+  if (s.length < 6) return false;
+  if (s === t) return true;
+  if (t.includes(s) && s.length / t.length > 0.75) return true;
+  if (s.includes(t) && t.length / s.length > 0.75) return true;
+  return false;
+}
+
+/** True when a sentence shares a distinctive >=4-char chunk with the
+ * title (series name, episode marker, product name...). */
+function sharesTitleChunk(sentence: string, title?: string): boolean {
+  if (!title) return false;
+  const s = normText(sentence);
+  const t = normText(title);
+  if (s.length < 4 || t.length < 4) return false;
+  for (let i = 0; i + 4 <= s.length; i++) {
+    if (t.includes(s.slice(i, i + 4))) return true;
+  }
+  return false;
+}
+
+function capSentence(s: string): string {
   if (s.length <= 60) return s;
   // Cut at a clause boundary instead of mid-word/mid-phrase.
   const head = s.slice(0, 60);
-  const cut = Math.max(head.lastIndexOf("、"), head.lastIndexOf(" "), head.lastIndexOf("・"));
+  const cut = Math.max(head.lastIndexOf("、"), head.lastIndexOf(" "), head.lastIndexOf("・"), head.lastIndexOf("，"));
   return (cut >= 24 ? head.slice(0, cut) : head).trimEnd() + "…";
+}
+
+/** Card lists show one sentence of the description (capped), so a long
+ * description does not outweigh the title (feedback 2026-12-27). Cycle 4:
+ * the sentence shown is the first one that is neither channel boilerplate
+ * (same stock sentence on every card of the channel) nor a restatement of
+ * the title, so cards of one series do not all read identically. */
+export function shortDesc(d: string, opts?: { title?: string; bio?: string }): string {
+  const sentences = splitSentences(d);
+  if (!sentences.length) return "";
+  const chosen =
+    sentences.find((s) => !isBoilerplate(s, opts?.bio) && sharesTitleChunk(s, opts?.title)) ??
+    sentences.find((s) => !isBoilerplate(s, opts?.bio) && !isTitleEcho(s, opts?.title)) ??
+    sentences.find((s) => !isBoilerplate(s, opts?.bio)) ??
+    sentences[0];
+  return capSentence(chosen);
+}
+
+/** Language / subtitle (CC) indicators shown on cards (feedback cycle 4:
+ * cards must say which language a video is in and whether it has
+ * subtitles, matching what the watch page player actually offers). */
+export function LangCcTags({ v }: { v: VideoCardData }) {
+  if (!v.language && !v.hasSubtitles) return null;
+  return (
+    <span className="ml-1.5 inline-flex items-center gap-1 align-middle">
+      {v.language && (
+        <span data-testid="card-lang" className="inline-block rounded bg-neutral-800 px-1.5 py-0.5 text-[11px] font-medium text-neutral-300 ring-1 ring-white/10">
+          {v.language.label}
+        </span>
+      )}
+      {v.hasSubtitles && (
+        <span data-testid="card-cc" title={v.subtitleAuto ? "字幕あり（自動生成）" : "字幕あり"} className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-bold text-black">
+          CC{v.subtitleAuto ? " 自動" : ""}
+        </span>
+      )}
+    </span>
+  );
 }
 
 /** Category tag shown on cards so videos are distinguishable at a glance. */
@@ -138,7 +224,7 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
         <div className="min-w-0 py-0.5">
           <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
           {v.channel && <p className="mt-1 truncate text-xs text-neutral-400">{v.channel.name}</p>}
-          <CategoryTag v={v} />
+          <CategoryTag v={v} /><LangCcTags v={v} />
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
             : premiereLabel
@@ -180,9 +266,9 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
           <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
           {v.channel && <p className="mt-0.5 truncate text-xs text-neutral-400">{v.channel.name} <span className="text-neutral-500">@{v.channel.handle}</span></p>}
           {"description" in v && typeof v.description === "string" && v.description.trim() && (
-            <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{shortDesc(v.description)}</p>
+            <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{shortDesc(v.description, { title: v.title, bio: v.channel?.bio })}</p>
           )}
-          <CategoryTag v={v} />
+          <CategoryTag v={v} /><LangCcTags v={v} />
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
             : premiereLabel

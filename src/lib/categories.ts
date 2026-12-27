@@ -4,7 +4,7 @@
 export const CATEGORY_NAMES = [
   "ゲーム", "ニュース", "ポッドキャスト", "ライブ", "音楽", "ミックス",
   "アニメーション", "アクション", "アドベンチャー", "観光", "マインクラフト",
-  "技術解説", "ドラマ",
+  "技術解説", "ドラマ", "自己紹介",
 ] as const;
 export type CategoryName = (typeof CATEGORY_NAMES)[number];
 
@@ -27,7 +27,21 @@ const KEYWORDS: Record<CategoryName, string[]> = {
   "観光": ["観光", "旅行", "旅行動画", "travel", "温泉", "名所", "絶景"],
   "技術解説": ["解説", "使い方", "技術", "プログラミング", "開発", "ツール", "tts", "esp32", "linux", "ハードウェア", "実務"],
   "ドラマ": ["ドラマ", "短編", "物語", "短剧"],
+  "自己紹介": ["自己紹介", "はじめまして"],
 };
+
+/**
+ * Self-introduction detection (feedback cycle 4). Introductions used to be
+ * misclassified as 技術解説 etc. because their descriptions mention tools
+ * (e.g. a TTS name). An explicit upload-time category still wins, but for
+ * inferred classification an introduction beats every keyword category.
+ */
+export function isIntroVideo(v: ClassifiableVideo): boolean {
+  const title = v.title || "";
+  if (/自己紹介|はじめまして/.test(title)) return true;
+  const desc = v.description || "";
+  return /自己紹介/.test(desc) || /初投稿(です|の|動画)/.test(desc) || /はじめまして/.test(desc.slice(0, 60));
+}
 
 export function isCategoryName(s: string): s is CategoryName {
   return (CATEGORY_NAMES as readonly string[]).includes(s);
@@ -39,6 +53,7 @@ export type ClassifiableVideo = { title: string; description?: string; category?
 export function classifyVideo(v: ClassifiableVideo): CategoryName | null {
   if (v.kind === "live") return "ライブ";
   if (v.category && isCategoryName(v.category)) return v.category;
+  if (isIntroVideo(v)) return "自己紹介";
   const text = `${v.title} ${v.description || ""}`.toLowerCase();
   for (const name of CATEGORY_NAMES) {
     if (KEYWORDS[name].some((k) => text.includes(k.toLowerCase()))) return name;
