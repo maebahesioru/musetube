@@ -183,34 +183,42 @@ export function spreadByChannelAndSeries<
  * clustering — a run of near-identical "nice to meet you" uploads reads
  * as spam even when every card is from a different channel.
  *
- * Round 1 only avoided *adjacent* intros, which still let intros take
- * half of the first screen (measured on production data: 4 of the first
- * 8 cards). Round 2 (Genie follow-up: the share of the first screen is
- * the problem, not just adjacency) enforces a cooldown: after an intro,
- * at least INTRO_COOLDOWN non-intros must come before the next intro,
- * so intros stay at or below roughly one in four anywhere in the list
- * while non-intros remain (same production data: first 8 cards go from
- * 4 intros to 2, first 16 from 6 to 4). Pure reorder — nothing is
- * hidden or dropped, and the relative order inside each class (intros /
- * non-intros) is kept. When only intros remain they are appended in
- * order.
+ * Round 1 only avoided *adjacent* intros. Round 2 (cooldown) kept intros
+ * at or below roughly one in four while non-intros lasted, but deferred
+ * intros piled up wherever the non-intro material ran out — Genie's
+ * re-check found three intros in a row at the tail of the feed.
+ *
+ * Round 3 drops the cooldown for even distribution over the whole list:
+ * the intros are spread across the (non-intros + 1) gaps around the
+ * non-intro videos as evenly as the counts allow. Every gap receives
+ * floor(k / gaps) intros, the remainder goes one each to evenly spaced
+ * gaps, so the gap sizes between intro runs differ by at most one and
+ * the longest possible intro run is ceil(k / gaps) — the theoretical
+ * minimum for the given material (a run can only remain when intros
+ * outnumber the gaps, i.e. intros are the majority). No front-loading
+ * and no tail-loading: the intro share of any window tracks the share
+ * of the whole list. Pure reorder — nothing is hidden or dropped, and
+ * the relative order inside each class (intros / non-intros) is kept.
  */
-export const INTRO_COOLDOWN = 3;
-
 export function spreadIntros<T>(items: T[], isIntro: (v: T) => boolean): T[] {
-  const rest = [...items];
+  const intros: T[] = [];
+  const others: T[] = [];
+  for (const v of items) (isIntro(v) ? intros : others).push(v);
+  const k = intros.length;
+  const m = others.length;
+  if (k === 0 || m === 0) return [...items];
+  const gaps = m + 1;
+  const base = Math.floor(k / gaps);
+  const rem = k % gaps;
+  // Which gaps get one extra intro: chosen evenly across all gaps.
+  const fuller = new Set<number>();
+  for (let j = 0; j < rem; j++) fuller.add(Math.floor(((j + 0.5) * gaps) / rem));
   const out: T[] = [];
-  let sinceIntro = Number.POSITIVE_INFINITY;
-  while (rest.length > 0) {
-    let idx = 0;
-    if (sinceIntro < INTRO_COOLDOWN) {
-      // Cooldown running: take the next non-intro, wherever it sits.
-      idx = rest.findIndex((v) => !isIntro(v));
-      if (idx < 0) idx = 0; // only intros left: keep the remaining order
-    }
-    const [next] = rest.splice(idx, 1);
-    out.push(next);
-    sinceIntro = isIntro(next) ? 0 : sinceIntro + 1;
+  let ii = 0;
+  for (let g = 0; g < gaps; g++) {
+    const count = base + (fuller.has(g) ? 1 : 0);
+    for (let t = 0; t < count; t++) out.push(intros[ii++]);
+    if (g < m) out.push(others[g]);
   }
   return out;
 }
