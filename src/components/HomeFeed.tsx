@@ -188,7 +188,20 @@ export default function HomeFeed({ videos, shorts, initialChip, initialLang }: {
     () => groupLanguageVersions(shorts, lang).map((g) => ({ ...g.rep, versions: g.versions })),
     [shorts, lang],
   );
-  const spreadVideos = useMemo(() => spreadByChannelAndSeries(collapseSeries(groupedVideos)), [groupedVideos]);
+  // Per-channel cap on the default home view (feedback: one prolific
+  // channel's uploads — e.g. a run of article-summary videos — filled the
+  // top even after spreading). Videos past the cap stay one click away in
+  // the "recently uploaded" chip view, which is uncapped.
+  const spreadVideos = useMemo(() => {
+    const spread = spreadByChannelAndSeries(collapseSeries(groupedVideos));
+    const perChannel = new Map<string, number>();
+    return spread.filter((v) => {
+      const h = v.channel?.handle ?? "";
+      const n = (perChannel.get(h) ?? 0) + 1;
+      perChannel.set(h, n);
+      return n <= 6;
+    });
+  }, [groupedVideos]);
   const spreadShorts = useMemo(() => spreadByChannel(groupedShorts), [groupedShorts]);
   // Home shelf: at most ONE short per channel. A 3-item cap alone still
   // shows 3 videos from the same uploader when one channel owns almost

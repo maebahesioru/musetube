@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
-import { t } from "@/lib/i18n";
+import { t, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/useLang";
-import { IconFilm } from "./icons";
+import { IconComment, IconFilm, IconThumbUp } from "./icons";
+import { seriesKey } from "@/lib/feed";
 import WatchLaterButton from "./WatchLaterButton";
 import { isNewVideo, timeAgo } from "@/lib/time";
 import { isTestVideo } from "@/lib/testVideo";
@@ -33,6 +34,7 @@ export function ProcessingBadge() {
 
 export type VideoCardData = {
   id: number; title: string; thumbnail: string | null; duration: number; views: number;
+  likes?: number; commentCount?: number;
   kind: string; createdAt: string;
   live?: { streamId: number; status: string; startedAt: string | null; viewers: number } | null;
   premiere?: { at: string; state: "scheduled" | "live" | "done" } | null;
@@ -146,6 +148,41 @@ export function shortDesc(d: string, opts?: { title?: string; bio?: string }): s
   return capSentence(chosen);
 }
 
+/** Fallback line derived from the title when the description is missing
+ * or is only channel boilerplate / a title echo (feedback: cards repeated
+ * the channel's self-introduction instead of saying what the episode is).
+ * Series episodes get a "シリーズ『X』第N話" line from the title itself;
+ * anything else gets no line rather than the channel bio repeated. */
+export function titleFallbackDesc(title: string): string {
+  const key = seriesKey(title);
+  if (!key) return "";
+  const ep = title.match(/第\s*\d+\s*[集話话回]/)?.[0]?.replace(/\s+/g, "");
+  return ep ? `シリーズ『${key}』${ep}` : `シリーズ『${key}』`;
+}
+
+export function cardDesc(v: { title: string; description?: string; channel?: { bio?: string } | null }): string {
+  const d = (v.description ?? "").trim();
+  if (d) {
+    const sentences = splitSentences(d);
+    const usable = sentences.some((s) => !isBoilerplate(s, v.channel?.bio) && !isTitleEcho(s, v.title));
+    if (usable) return shortDesc(d, { title: v.title, bio: v.channel?.bio });
+  }
+  return titleFallbackDesc(v.title);
+}
+
+/** Reaction indicators (likes / comments) shown ahead of the view count,
+ * which is de-emphasised: small view numbers dominated the card while the
+ * signals viewers can actually respond to were invisible (feedback). */
+export function ReactionLine({ v, lang }: { v: VideoCardData; lang: Lang }) {
+  return (
+    <span className="inline-flex items-center gap-2" data-testid="card-reactions">
+      <span className="inline-flex items-center gap-0.5 text-neutral-300"><IconThumbUp size={12} />{v.likes ?? 0}</span>
+      <span className="inline-flex items-center gap-0.5 text-neutral-300"><IconComment size={12} />{v.commentCount ?? 0}</span>
+      <span className="text-[11px] text-neutral-500">{v.views} {t(lang, "common.views")}</span>
+    </span>
+  );
+}
+
 /** Language / subtitle (CC) indicators shown on cards (feedback cycle 4:
  * cards must say which language a video is in and whether it has
  * subtitles, matching what the watch page player actually offers). */
@@ -229,7 +266,7 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
             : premiereLabel
               ? <p className="text-xs font-medium text-violet-300">{premiereLabel}</p>
-              : <p className="text-xs text-neutral-400">{v.views} {t(lang, "common.views")} • {timeAgo(v.createdAt)}</p>}
+              : <p className="text-xs text-neutral-400"><ReactionLine v={v} lang={lang} /> • {timeAgo(v.createdAt)}</p>}
         </div>
       </Link>
     );
@@ -265,15 +302,15 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
         <div className="min-w-0">
           <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
           {v.channel && <p className="mt-0.5 truncate text-xs text-neutral-400">{v.channel.name} <span className="text-neutral-500">@{v.channel.handle}</span></p>}
-          {"description" in v && typeof v.description === "string" && v.description.trim() && (
-            <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{shortDesc(v.description, { title: v.title, bio: v.channel?.bio })}</p>
+          {cardDesc(v) && (
+            <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">{cardDesc(v)}</p>
           )}
           <CategoryTag v={v} /><LangCcTags v={v} />
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>
             : premiereLabel
               ? <p className="text-xs font-medium text-violet-300">{premiereLabel}</p>
-              : <p className="text-xs text-neutral-400">{v.views} {t(lang, "common.views")} • {timeAgo(v.createdAt)}</p>}
+              : <p className="text-xs text-neutral-400"><ReactionLine v={v} lang={lang} /> • {timeAgo(v.createdAt)}</p>}
         </div>
       </div>
     </Link>
