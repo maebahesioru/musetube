@@ -172,24 +172,26 @@ export function cardDesc(v: { title: string; description?: string; channel?: { b
 
 /** Reaction indicators (likes / comments) shown ahead of the view count,
  * which is de-emphasised: small view numbers dominated the card while the
- * signals viewers can actually respond to were invisible (feedback). */
+ * signals viewers can actually respond to were invisible (feedback).
+ * Round 3: the counts are ALWAYS rendered as plain body text with their
+ * labels — including 0 — and are no longer wrapped in role="img" /
+ * aria-hidden. Text-extraction tools (and screen readers) dropped the
+ * whole line when it was presented as a single labelled image, so the
+ * numbers vanished entirely from extracted text. Icons stay decorative. */
 export function ReactionLine({ v, lang }: { v: VideoCardData; lang: Lang }) {
   const likes = v.likes ?? 0;
   const comments = v.commentCount ?? 0;
-  const label = [
-    likes > 0 ? `いいね ${likes}件` : null,
-    comments > 0 ? `コメント ${comments}件` : null,
-    `${v.views} ${t(lang, "common.views")}`,
-  ].filter(Boolean).join("、");
   return (
-    <span className="inline-flex items-center gap-2" data-testid="card-reactions" role="img" aria-label={label}>
-      {likes > 0 && (
-        <span className="inline-flex items-center gap-0.5 text-neutral-300" aria-hidden="true"><IconThumbUp size={12} />{likes}<span className="text-[11px]">いいね</span></span>
-      )}
-      {comments > 0 && (
-        <span className="inline-flex items-center gap-0.5 text-neutral-300" aria-hidden="true"><IconComment size={12} />{comments}<span className="text-[11px]">コメント</span></span>
-      )}
-      <span className="text-[11px] text-neutral-500" aria-hidden="true">{v.views} {t(lang, "common.views")}</span>
+    <span className="inline-flex items-center gap-2 text-[11px]" data-testid="card-reactions">
+      <span className="inline-flex items-center gap-0.5 text-neutral-300">
+        <span aria-hidden="true"><IconThumbUp size={12} /></span>
+        いいね {likes}件
+      </span>
+      <span className="inline-flex items-center gap-0.5 text-neutral-300">
+        <span aria-hidden="true"><IconComment size={12} /></span>
+        コメント {comments}件
+      </span>
+      <span className="text-neutral-500">{v.views} {t(lang, "common.views")}</span>
     </span>
   );
 }

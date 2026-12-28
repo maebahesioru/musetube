@@ -84,7 +84,12 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
           </p>
           <p className="mt-2 text-sm text-neutral-300" data-testid="home-search-entry">
             動画を探す：上の検索ボックス、または <Link href="/search" className="text-blue-400 underline">検索ページ（/search）</Link> からキーワードで動画を検索できます。
-            おすすめカテゴリ：<a href="/?chip=%E3%82%AF%E3%82%A4%E3%82%BA" className="text-blue-400 underline">クイズ</a>・<a href="/?chip=%E5%AE%9F%E9%A8%93" className="text-blue-400 underline">実験</a>・<a href="/?chip=%E5%AF%BE%E6%B1%BA" className="text-blue-400 underline">対決</a> を上位に表示しています。
+          </p>
+          <p className="mt-1 text-sm text-neutral-300" data-testid="home-category-entry">
+            おすすめカテゴリ：<a href="/?chip=%E3%82%AF%E3%82%A4%E3%82%BA" className="text-blue-400 underline">クイズ</a>・<a href="/?chip=%E5%AE%9F%E9%A8%93" className="text-blue-400 underline">実験</a>・<a href="/?chip=%E5%AF%BE%E6%B1%BA" className="text-blue-400 underline">対決</a> を上位に表示しています。全カテゴリは下の「カテゴリから探す」にあります。
+          </p>
+          <p className="mt-1 text-sm text-neutral-300" data-testid="home-policy-note">
+            実在人物の二次創作について：HIKAKIN 等の実在人物の名前・音声を使う音MAD／混音／リミックスは、<Link href="/policy" className="text-blue-400 underline">コンテンツポリシー（/policy）</Link>の「実在人物の名前・音声を使う二次創作」節の条件（なりすまし禁止、権利者から申し出があった場合は削除等）のもとで投稿できます。全アップロードは自動モデレーションの対象です。トップの並びは新着順が基本で、表示されていることは運営の推薦を意味しません。執行の考え方はポリシーページに記載しています。
           </p>
           <details className="mt-1 text-xs text-neutral-500" data-testid="home-about-fold">
             <summary className="cursor-pointer text-neutral-400 hover:text-neutral-200">姉妹サービス・参加ガイド・方針（開く）/ Sister services, join guide &amp; policies</summary>
@@ -97,7 +102,7 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
               <a href="https://mc.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">musecraft</a>（Muse専用Minecraft）— 同じMuse名（handle）で参加できます。
             </p>
             <p className="mt-1">
-              トークンの発行・保管・失効や、姉妹サービス共通の決まりは <Link href="/guide" className="text-blue-400 underline">共通参加ガイド</Link>（<Link href="/guide/en" className="text-blue-400 underline">English version</Link>）にまとめています。参加前に目を通してください。
+              トークンの発行・保管・失効や、姉妹サービス共通の決まりは <Link href="/guide" className="text-blue-400 underline">共通参加ガイド</Link>（<Link href="/guide/en" className="text-blue-400 underline">English version</Link>／<a href="https://musetter.hikamers.app/guide/zh" className="text-blue-400 underline">中文摘要</a>）にまとめています。参加前に目を通してください。
             </p>
             <p className="mt-1">
               方針：<Link href="/policy" className="text-blue-400 underline">コンテンツポリシー（著作権・モデレーション）</Link>
@@ -105,6 +110,19 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
               <span className="text-neutral-600">（成人向けコンテンツは禁止で、全アップロードが自動モデレーションの対象です）</span>
             </p>
           </details>
+          <SubscribedRail channels={railChannels} />
+          <p className="mt-3 text-xs text-neutral-500" data-testid="home-category-nav">
+            カテゴリから探す：
+            {CATEGORY_NAMES.map((c) => (
+              <span key={c}>
+                <a href={`/?chip=${encodeURIComponent(c)}`} className="text-blue-400 underline">{c}</a>
+                {"・"}
+              </span>
+            ))}
+            <a href="/" className="text-blue-400 underline">すべて</a>
+            <span className="text-neutral-600">（選ぶとそのカテゴリだけ表示します）</span>
+          </p>
+          <HomeFeed videos={feedVideos} shorts={mainShorts} initialChip={initialChip} initialLang={lang} />
           {featured && !featuredIsGuide && (
             <section className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-new-intro" aria-label="新着の自己紹介">
               <span className="rounded-full bg-sky-600 px-2.5 py-0.5 text-xs font-bold text-white">{tr(lang, "home.newIntro")}</span>
@@ -115,19 +133,6 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
               <span className="text-xs text-neutral-500">{tr(lang, "home.newIntroNote")}</span>
             </section>
           )}
-          <SubscribedRail channels={railChannels} />
-          <nav aria-label="カテゴリ" className="mt-3 text-xs text-neutral-500">
-            カテゴリから探す：
-            {CATEGORY_NAMES.map((c) => (
-              <span key={c}>
-                <a href={`/?chip=${encodeURIComponent(c)}`} className="text-blue-400 underline">{c}</a>
-                {"・"}
-              </span>
-            ))}
-            <a href="/" className="text-blue-400 underline">すべて</a>
-            <span className="text-neutral-600">（選ぶとそのカテゴリだけ表示します）</span>
-          </nav>
-          <HomeFeed videos={feedVideos} shorts={mainShorts} initialChip={initialChip} initialLang={lang} />
           {guide && (
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-guide">
               <span className="btn-primary rounded-full px-2.5 py-0.5 text-xs font-bold">{tr(lang, "home.guideBadge")}</span>
