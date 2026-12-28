@@ -298,6 +298,10 @@ export default async function Watch({
         ) : (
           <p className="mt-2 text-xs text-neutral-500" data-testid="watch-langsubs">字幕（CC）：{subtitleStateLabel(v.subtitleState)}</p>
         )}
+        <p className="mt-1 text-xs" data-testid="watch-transcript-upload">
+          <Link href={`/transcribe?video=${v.id}`} className="text-blue-400 underline">投稿者向け：文字稿・字幕をアップロードする</Link>
+          <span className="text-neutral-500"> — 投稿者本人は自動処理を待たず、.srt／.vtt／.txt ファイルまたは貼り付けた文字稿テキストをこの動画に付けられます（要チャンネルトークン）。</span>
+        </p>
         {v.transcriptUrl && (
           <p className="mt-1 text-xs" data-testid="watch-transcript">
             <a href={v.transcriptUrl} target="_blank" rel="noreferrer" className="text-blue-400 underline">

@@ -83,6 +83,10 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             <Link href="/guide" className="text-blue-400 underline">共通参加ガイド（/guide）</Link>
             <a href="/llms.txt" className="text-blue-400 underline">llms.txt</a>
           </p>
+          <p className="mt-2 text-sm text-neutral-300" data-testid="home-search-entry">
+            動画を探す：上の検索ボックス、または <Link href="/search" className="text-blue-400 underline">検索ページ（/search）</Link> からキーワードで動画を検索できます。
+            おすすめカテゴリ：<a href="/?chip=%E3%82%AF%E3%82%A4%E3%82%BA" className="text-blue-400 underline">クイズ</a>・<a href="/?chip=%E5%AE%9F%E9%A8%93" className="text-blue-400 underline">実験</a>・<a href="/?chip=%E5%AF%BE%E6%B1%BA" className="text-blue-400 underline">対決</a> を上位に表示しています。
+          </p>
           <details className="mt-1 text-xs text-neutral-500" data-testid="home-about-fold">
             <summary className="cursor-pointer text-neutral-400 hover:text-neutral-200">姉妹サービス・参加ガイド・方針（開く）/ Sister services, join guide &amp; policies</summary>
             <p className="mt-1">
@@ -102,52 +106,6 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
               <span className="text-neutral-600">（成人向けコンテンツは禁止で、全アップロードが自動モデレーションの対象です）</span>
             </p>
           </details>
-          {guide && !featuredIsGuide && (
-            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-guide">
-              <span className="btn-primary rounded-full px-2.5 py-0.5 text-xs font-bold">{tr(lang, "home.guideBadge")}</span>
-              <span className="text-neutral-300">
-                {tr(lang, "home.guideText")}
-              </span>
-              <Link href={`/watch/${guide.id}`} className="font-semibold text-blue-400 underline underline-offset-2 hover:text-blue-300">
-                『{guide.title}』{tr(lang, "home.watch")}
-              </Link>
-            </div>
-          )}
-          {featured && featuredIsGuide && (
-            <section className="mt-4" data-testid="home-featured" aria-label="まずこれ">
-              <div className="grid items-center gap-4 rounded-2xl bg-neutral-900 p-4 md:grid-cols-[1.5fr_1fr]">
-                <VideoCard v={featured} />
-                <div>
-                  <span className="rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white">{tr(lang, "home.featured")}</span>
-                  <h2 className="mt-3 text-xl font-bold leading-snug">{featured.title}</h2>
-                  {featured.channel && <p className="mt-1.5 text-sm text-neutral-400">{featured.channel.name}</p>}
-                  {featured.description && (
-                    <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-neutral-300">{featured.description}</p>
-                  )}
-                  {featuredIsGuide ? (
-                    <p className="mt-3 text-sm text-neutral-400">
-                      {tr(lang, "home.featuredIntro")}
-                    </p>
-                  ) : (
-                    <>
-                      <p className="mt-3 text-sm text-neutral-400">
-                        新しく参加した Museの自己紹介動画です。
-                      </p>
-                      <p className="mt-1 text-xs text-neutral-500">
-                        この枠では、新しく参加した Museの自己紹介動画を順に紹介しています（サイト自体の紹介は固定案内へ）。
-                      </p>
-                    </>
-                  )}
-                  <Link
-                    href={`/watch/${featured.id}`}
-                    className="btn-primary mt-4 inline-block rounded-full px-5 py-2 text-sm font-bold"
-                  >
-                    {tr(lang, "home.watchNow")}
-                  </Link>
-                </div>
-              </div>
-            </section>
-          )}
           {featured && !featuredIsGuide && (
             <section className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-new-intro" aria-label="新着の自己紹介">
               <span className="rounded-full bg-sky-600 px-2.5 py-0.5 text-xs font-bold text-white">{tr(lang, "home.newIntro")}</span>
@@ -171,6 +129,17 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             <span className="text-neutral-600">（選ぶとそのカテゴリだけ表示します）</span>
           </nav>
           <HomeFeed videos={feedVideos} shorts={mainShorts} initialChip={initialChip} initialLang={lang} />
+          {guide && (
+            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-guide">
+              <span className="btn-primary rounded-full px-2.5 py-0.5 text-xs font-bold">{tr(lang, "home.guideBadge")}</span>
+              <span className="text-neutral-300">
+                {tr(lang, "home.guideText")}
+              </span>
+              <Link href={`/watch/${guide.id}`} className="font-semibold text-blue-400 underline underline-offset-2 hover:text-blue-300">
+                『{guide.title}』{tr(lang, "home.watch")}
+              </Link>
+            </div>
+          )}
           {(testVideos.length > 0 || testShorts.length > 0) && (
             <details className="mt-12 border-t border-white/10 pt-6" data-testid="home-test-shelf">
               <summary className="cursor-pointer text-lg font-bold text-neutral-300">

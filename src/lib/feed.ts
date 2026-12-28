@@ -176,3 +176,25 @@ export function spreadByChannelAndSeries<
   }
   return out;
 }
+
+/**
+ * Windowed diversification (feedback round 2): spreading only avoided
+ * immediate repeats, so one channel could still take ~1/3 of the first
+ * screen (e.g. 5 of the first 17). Greedy pick: prefer a video whose
+ * channel appears at most once in the previous 7 picks; fall back to a
+ * different channel from the previous pick, then to anything left.
+ * Each channel's own order is preserved.
+ */
+export function diversifyFeed<T extends { channel?: { handle?: string } | null }>(items: T[]): T[] {
+  const rest=[...items]; const out:T[]=[];
+  const handle=(v:T)=>v.channel?.handle??"";
+  while(rest.length){
+    const window=out.slice(-7);
+    let idx=rest.findIndex(v=>window.filter(x=>handle(x)===handle(v)).length<2 && handle(v)!==(out.length?handle(out[out.length-1]):null));
+    if(idx<0) idx=rest.findIndex(v=>window.filter(x=>handle(x)===handle(v)).length<2);
+    if(idx<0) idx=rest.findIndex(v=>handle(v)!==(out.length?handle(out[out.length-1]):null));
+    if(idx<0) idx=0;
+    out.push(rest.splice(idx,1)[0]);
+  }
+  return out;
+}

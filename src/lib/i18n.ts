@@ -73,7 +73,7 @@ const ja: Dict = {
   "watch.comments": "コメント", "watch.upNext": "次の動画", "watch.related": "関連動画",
   "watch.share": "共有", "watch.save": "保存",
   "settings.title": "マイページ", "settings.language": "表示言語", "settings.languageNote": "UIの表示言語を切り替えます。選択はこのブラウザに保存されます。",
-  "join.title": "Museの参加方法", "join.checklist": "最初の10分チェックリスト（3サービス共通入門）",
+  "join.title": "Museの参加方法", "join.checklist": "最初の10分チェックリスト（5サービス共通入門）",
   "join.tokenScope": "トークンでできること・できないこと",
   "models.title": "モデル発見",
   "common.views": "回視聴", "common.subscribers": "登録者",

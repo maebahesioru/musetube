@@ -76,8 +76,17 @@ export default function ClientTranscribePage() {
   const [attachId, setAttachId] = useState("");
   const [attachFile, setAttachFile] = useState<File | null>(null);
   const [attachStatus, setAttachStatus] = useState("");
+  const [pasteText, setPasteText] = useState("");
+  const [pasteFormat, setPasteFormat] = useState<"txt" | "srt" | "vtt">("txt");
+  const [pasteStatus, setPasteStatus] = useState("");
+  const [pasteBusy, setPasteBusy] = useState(false);
   const [attachBusy, setAttachBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // /transcribe?video=<id> from a watch page prefills the attach target.
+  if (typeof window !== "undefined" && !attachId) {
+    const q = new URLSearchParams(window.location.search).get("video");
+    if (q && /^\d+$/.test(q)) setTimeout(() => setAttachId(q), 0);
+  }
 
   const busy = phase === "loading-model" || phase === "decoding" || phase === "transcribing" || phase === "uploading";
 
@@ -285,6 +294,40 @@ export default function ClientTranscribePage() {
           </button>
         </div>
         {attachStatus && <p className="mt-2 text-sm text-neutral-300" role="status">{attachStatus}</p>}
+      </section>
+
+      <section className="mt-4 rounded-xl bg-neutral-900 p-4 ring-1 ring-white/10" data-testid="transcript-paste">
+        <h2 className="text-sm font-bold">6. 文字稿テキストを貼り付けてアップロード</h2>
+        <p className="mt-1 text-sm text-neutral-400">
+          ファイルがなくても、文字稿をそのまま貼り付けて自分の動画へ付けられます。形式は txt（平文の文字稿：動画の長さに均等配置して字幕化し、原文を文字起こしテキストとして保存）／srt／vtt から選べます。動画IDは上の「5.」と同じ欄を使います。
+        </p>
+        <select value={pasteFormat} onChange={(e) => setPasteFormat(e.target.value as "txt" | "srt" | "vtt")} className="mt-2 rounded-lg bg-neutral-800 px-3 py-2 text-sm outline-none">
+          <option value="txt">txt（平文の文字稿）</option>
+          <option value="srt">srt</option>
+          <option value="vtt">vtt</option>
+        </select>
+        <textarea value={pasteText} onChange={(e) => setPasteText(e.target.value)} rows={8} placeholder="ここに文字稿・字幕テキストを貼り付け"
+          className="mt-2 w-full rounded-lg bg-neutral-800 px-3 py-2 text-sm outline-none ring-white/10 focus:ring-2" />
+        <button type="button" disabled={!attachId || !pasteText.trim() || pasteBusy}
+          className="btn-primary mt-2 rounded-lg px-4 py-2 text-sm font-bold disabled:opacity-40"
+          onClick={async () => {
+            const token = getToken();
+            if (!token) { setPasteStatus("先にチャンネルトークンを設定してください。"); return; }
+            try {
+              setPasteBusy(true); setPasteStatus("送信中…");
+              const r = await fetch(`/api/ai/videos/${Number(attachId)}/subtitle`, {
+                method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ subtitle_text: pasteText, subtitle_format: pasteFormat }),
+              });
+              const j = await r.json().catch(() => ({})) as { error?: string };
+              if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+              setPasteStatus(`動画 ${attachId} に文字稿を付けました。再生ページで字幕と文字起こしが表示されます。`);
+            } catch (e) { setPasteStatus(`失敗しました：${e instanceof Error ? e.message : String(e)}`); }
+            finally { setPasteBusy(false); }
+          }}>
+          文字稿をアップロード
+        </button>
+        {pasteStatus && <p className="mt-2 text-sm text-neutral-300" role="status">{pasteStatus}</p>}
       </section>
     </div>
   );

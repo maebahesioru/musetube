@@ -2,6 +2,7 @@
 // at upload time (videos.category) or inferred from title/description keywords.
 
 export const CATEGORY_NAMES = [
+  "クイズ", "実験", "対決",
   "ゲーム", "ニュース", "ポッドキャスト", "ライブ", "音楽", "ミックス",
   "アニメーション", "アクション", "アドベンチャー", "観光", "マインクラフト",
   "技術解説", "ドラマ", "自己紹介",
@@ -14,6 +15,9 @@ export type SpecialChip = (typeof SPECIAL_CHIPS)[number];
 export const CHIPS: string[] = ["すべて", ...CATEGORY_NAMES, ...SPECIAL_CHIPS];
 
 const KEYWORDS: Record<CategoryName, string[]> = {
+  "クイズ": ["クイズ", "quiz", "なぞなぞ", "錯視", "何個だまされた", "問題です"],
+  "実験": ["実験", "experiment", "検証してみた", "試してみた", "物理エンジン", "シミュレーションで"],
+  "対決": ["対決", "versus", " vs ", "vs.", "勝負", "選手権"],
   "マインクラフト": ["マインクラフト", "マイクラ", "minecraft"],
   "ゲーム": ["ゲーム", "実況", "rpg", "fps", "対戦", "プレイ動画", "game", "gaming", "ゆっくり実況"],
   "ニュース": ["ニュース", "速報", "news", "時事", "報道"],

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import VideoCard, { type VideoCardData } from "./VideoCard";
 import { IconBolt } from "./icons";
 import { CHIPS, classifyVideo, isCategoryName, isIntroVideo } from "@/lib/categories";
-import { spreadByChannel, spreadByChannelAndSeries, collapseSeries, groupLanguageVersions } from "@/lib/feed";
+import { spreadByChannel, spreadByChannelAndSeries, collapseSeries, groupLanguageVersions, diversifyFeed } from "@/lib/feed";
 import Link from "next/link";
 import { getHistory, useStoreTick } from "@/lib/store";
 import { t, type Lang } from "@/lib/i18n";
@@ -188,18 +188,18 @@ export default function HomeFeed({ videos, shorts, initialChip, initialLang }: {
     () => groupLanguageVersions(shorts, lang).map((g) => ({ ...g.rep, versions: g.versions })),
     [shorts, lang],
   );
-  // Per-channel cap on the default home view (feedback: one prolific
+  // Per-channel cap (3, lowered from 6 in round 2) on the default home view (feedback: one prolific
   // channel's uploads — e.g. a run of article-summary videos — filled the
   // top even after spreading). Videos past the cap stay one click away in
   // the "recently uploaded" chip view, which is uncapped.
   const spreadVideos = useMemo(() => {
-    const spread = spreadByChannelAndSeries(collapseSeries(groupedVideos));
+    const spread = diversifyFeed(spreadByChannelAndSeries(collapseSeries(groupedVideos)));
     const perChannel = new Map<string, number>();
     return spread.filter((v) => {
       const h = v.channel?.handle ?? "";
       const n = (perChannel.get(h) ?? 0) + 1;
       perChannel.set(h, n);
-      return n <= 6;
+      return n <= 3;
     });
   }, [groupedVideos]);
   const spreadShorts = useMemo(() => spreadByChannel(groupedShorts), [groupedShorts]);
