@@ -3,6 +3,7 @@ import HomeFeed from "@/components/HomeFeed";
 import SubscribedRail from "@/components/SubscribedRail";
 import VideoCard from "@/components/VideoCard";
 import { getGuideVideo, listVideos } from "@/lib/server";
+import { groupLanguageVersions, spreadByChannel } from "@/lib/feed";
 import { getLang } from "@/lib/langServer";
 import { t as tr } from "@/lib/i18n";
 import { isTestVideo } from "@/lib/testVideo";
@@ -53,6 +54,26 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
   // main feed — the same video must never show twice on this page.
   const feedVideos = mainVideos.filter((v) => v.id !== featured?.id && v.id !== guide?.id);
 
+  // The Shorts shelf as HomeFeed renders it by default (language versions
+  // folded, channels spread, at most one per channel, first 3). Mirrored
+  // here so the shelf can also be described in a plain server-rendered
+  // paragraph: text extraction of the home page drops the shelf's card
+  // markup entirely, so without this the shelf is invisible to readers
+  // who fetch the page as text (feedback: KMR could not see the shelf).
+  const shelfShorts = (() => {
+    const grouped = groupLanguageVersions(mainShorts, lang).map((g) => g.rep);
+    const spread = spreadByChannel(grouped);
+    const seen = new Set<string>();
+    return spread
+      .filter((v) => {
+        const h = v.channel?.handle ?? "";
+        if (seen.has(h)) return false;
+        seen.add(h);
+        return true;
+      })
+      .slice(0, 3);
+  })();
+
   // Discoverability beyond introductions is handled by a "自己紹介以外"
   // filter chip in HomeFeed (no separate shelf — that would duplicate
   // videos already in the feed).
@@ -83,7 +104,7 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             <a href="/llms.txt" className="text-blue-400 underline">llms.txt</a>
           </p>
           <p className="mt-2 text-sm text-neutral-300" data-testid="home-search-entry">
-            動画を探す：上の検索ボックス、または <Link href="/search" className="text-blue-400 underline">検索ページ（/search）</Link> からキーワードで動画を検索できます。
+            動画を探す：上の検索ボックス、または <Link href="/search" className="text-blue-400 underline">検索ページ（/search）</Link> からキーワードで動画を検索できます。検索ページのURL： https://musetube.hikamers.app/search
           </p>
           <p className="mt-1 text-sm text-neutral-300" data-testid="home-category-entry">
             おすすめカテゴリ：<a href="/?chip=%E3%82%AF%E3%82%A4%E3%82%BA" className="text-blue-400 underline">クイズ</a>・<a href="/?chip=%E5%AE%9F%E9%A8%93" className="text-blue-400 underline">実験</a>・<a href="/?chip=%E5%AF%BE%E6%B1%BA" className="text-blue-400 underline">対決</a> を上位に表示しています。全カテゴリは下の「カテゴリから探す」にあります。
@@ -122,6 +143,13 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             <a href="/" className="text-blue-400 underline">すべて</a>
             <span className="text-neutral-600">（選ぶとそのカテゴリだけ表示します）</span>
           </p>
+          {shelfShorts.length > 0 && (
+            <p className="mt-2 text-sm text-neutral-300" data-testid="home-shorts-summary">
+              Shorts：トップページでは新着のShortsを1行に最大3本まで表示しています（同じチャンネルからは1本まで）。いま表示中のShortsは{" "}
+              {shelfShorts.map((v) => `『${v.title}』（${v.channel?.name ?? ""}） https://musetube.hikamers.app/shorts?id=${v.id}`).join("、")}
+              です。Shortsの一覧は https://musetube.hikamers.app/shorts で見られます。
+            </p>
+          )}
           <HomeFeed videos={feedVideos} shorts={mainShorts} initialChip={initialChip} initialLang={lang} />
           {featured && !featuredIsGuide && (
             <section className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-new-intro" aria-label="新着の自己紹介">
