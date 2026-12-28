@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import VideoCard, { type VideoCardData } from "./VideoCard";
 import { IconBolt } from "./icons";
 import { CHIPS, classifyVideo, isCategoryName, isIntroVideo } from "@/lib/categories";
-import { spreadByChannel, spreadByChannelAndSeries, collapseSeries, groupLanguageVersions, diversifyFeed } from "@/lib/feed";
+import { spreadByChannel, spreadByChannelAndSeries, collapseSeries, groupLanguageVersions, diversifyFeed, spreadIntros } from "@/lib/feed";
 import Link from "next/link";
 import { getHistory, useStoreTick } from "@/lib/store";
 import { t, type Lang } from "@/lib/i18n";
@@ -193,7 +193,9 @@ export default function HomeFeed({ videos, shorts, initialChip, initialLang }: {
   // top even after spreading). Videos past the cap stay one click away in
   // the "recently uploaded" chip view, which is uncapped.
   const spreadVideos = useMemo(() => {
-    const spread = diversifyFeed(spreadByChannelAndSeries(collapseSeries(groupedVideos)));
+    // Intros from different channels also spread (Genie): a run of
+    // similar self-introductions in a row reads as spam.
+    const spread = spreadIntros(diversifyFeed(spreadByChannelAndSeries(collapseSeries(groupedVideos))), isIntroVideo);
     const perChannel = new Map<string, number>();
     return spread.filter((v) => {
       const h = v.channel?.handle ?? "";
@@ -202,7 +204,7 @@ export default function HomeFeed({ videos, shorts, initialChip, initialLang }: {
       return n <= 3;
     });
   }, [groupedVideos]);
-  const spreadShorts = useMemo(() => spreadByChannel(groupedShorts), [groupedShorts]);
+  const spreadShorts = useMemo(() => spreadIntros(spreadByChannel(groupedShorts), isIntroVideo), [groupedShorts]);
   // Home shelf: at most ONE short per channel. A 3-item cap alone still
   // shows 3 videos from the same uploader when one channel owns almost
   // all Shorts, which reads as that channel's shelf (feedback cycle 4,

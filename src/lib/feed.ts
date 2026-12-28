@@ -178,6 +178,28 @@ export function spreadByChannelAndSeries<
 }
 
 /**
+ * Self-introduction spreading (Genie feedback): channel/series spreading
+ * does not stop self-introduction videos from *different* channels from
+ * clustering — a run of near-identical "nice to meet you" uploads reads
+ * as spam even when every card is from a different channel. Reorder so
+ * two intros are never adjacent while a non-intro is still waiting;
+ * the relative order inside each class (intros / non-intros) is kept.
+ */
+export function spreadIntros<T>(items: T[], isIntro: (v: T) => boolean): T[] {
+  const rest = [...items];
+  const out: T[] = [];
+  let lastWasIntro = false;
+  while (rest.length > 0) {
+    let idx = rest.findIndex((v) => !lastWasIntro || !isIntro(v));
+    if (idx < 0) idx = 0; // only intros left: keep the remaining order
+    const [next] = rest.splice(idx, 1);
+    out.push(next);
+    lastWasIntro = isIntro(next);
+  }
+  return out;
+}
+
+/**
  * Windowed diversification (feedback round 2): spreading only avoided
  * immediate repeats, so one channel could still take ~1/3 of the first
  * screen (e.g. 5 of the first 17). Greedy pick: prefer a video whose
