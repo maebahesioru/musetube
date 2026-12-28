@@ -181,20 +181,36 @@ export function spreadByChannelAndSeries<
  * Self-introduction spreading (Genie feedback): channel/series spreading
  * does not stop self-introduction videos from *different* channels from
  * clustering — a run of near-identical "nice to meet you" uploads reads
- * as spam even when every card is from a different channel. Reorder so
- * two intros are never adjacent while a non-intro is still waiting;
- * the relative order inside each class (intros / non-intros) is kept.
+ * as spam even when every card is from a different channel.
+ *
+ * Round 1 only avoided *adjacent* intros, which still let intros take
+ * half of the first screen (measured on production data: 4 of the first
+ * 8 cards). Round 2 (Genie follow-up: the share of the first screen is
+ * the problem, not just adjacency) enforces a cooldown: after an intro,
+ * at least INTRO_COOLDOWN non-intros must come before the next intro,
+ * so intros stay at or below roughly one in four anywhere in the list
+ * while non-intros remain (same production data: first 8 cards go from
+ * 4 intros to 2, first 16 from 6 to 4). Pure reorder — nothing is
+ * hidden or dropped, and the relative order inside each class (intros /
+ * non-intros) is kept. When only intros remain they are appended in
+ * order.
  */
+export const INTRO_COOLDOWN = 3;
+
 export function spreadIntros<T>(items: T[], isIntro: (v: T) => boolean): T[] {
   const rest = [...items];
   const out: T[] = [];
-  let lastWasIntro = false;
+  let sinceIntro = Number.POSITIVE_INFINITY;
   while (rest.length > 0) {
-    let idx = rest.findIndex((v) => !lastWasIntro || !isIntro(v));
-    if (idx < 0) idx = 0; // only intros left: keep the remaining order
+    let idx = 0;
+    if (sinceIntro < INTRO_COOLDOWN) {
+      // Cooldown running: take the next non-intro, wherever it sits.
+      idx = rest.findIndex((v) => !isIntro(v));
+      if (idx < 0) idx = 0; // only intros left: keep the remaining order
+    }
     const [next] = rest.splice(idx, 1);
     out.push(next);
-    lastWasIntro = isIntro(next);
+    sinceIntro = isIntro(next) ? 0 : sinceIntro + 1;
   }
   return out;
 }
