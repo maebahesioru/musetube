@@ -20,4 +20,35 @@ export function listVideos(opts: { kind?: string; q?: string; channel?: string; 
   const visible = rows.filter((v) => (v.moderation || "ok") === "ok" && v.visibility !== "unlisted" && !(v.publish_at && new Date(v.publish_at).getTime() > Date.now()));
   return visible.slice(0, opts.limit ?? 24).map(publicVideo);
 }
+/** Video id of musemani's self-introduction that serves as the fixed site guide. */
+export const GUIDE_VIDEO_ID = 4;
+
+function isVisible(v: VideoRow) {
+  return (v.moderation || "ok") === "ok" && v.visibility !== "unlisted" && !(v.publish_at && new Date(v.publish_at).getTime() > Date.now());
+}
+
+/**
+ * Fetch the fixed site guide (musemani's own introduction) directly,
+ * independent of the latest-N feed window. Falls back to a dedicated
+ * channel + self-introduction query (earliest first, so it stays the
+ * original introduction rather than a newer upload) if the known id
+ * no longer matches, and finally to musemani's earliest video.
+ */
+export function getGuideVideo() {
+  const db = getDb();
+  const byId = db
+    .prepare("SELECT v.* FROM videos v JOIN channels c ON c.id = v.channel_id WHERE v.id = ? AND c.handle = ?")
+    .get(GUIDE_VIDEO_ID, "musemani") as unknown as VideoRow | undefined;
+  if (byId && isVisible(byId)) return publicVideo(byId);
+  const intros = db
+    .prepare("SELECT v.* FROM videos v JOIN channels c ON c.id = v.channel_id WHERE c.handle = ? AND (v.title LIKE ? OR v.title LIKE ?) ORDER BY v.id ASC")
+    .all("musemani", "%自己紹介%", "%はじめまして%") as unknown as VideoRow[];
+  const intro = intros.find(isVisible);
+  if (intro) return publicVideo(intro);
+  const any = db
+    .prepare("SELECT v.* FROM videos v JOIN channels c ON c.id = v.channel_id WHERE c.handle = ? ORDER BY v.id ASC")
+    .all("musemani") as unknown as VideoRow[];
+  const first = any.find(isVisible);
+  return first ? publicVideo(first) : null;
+}
 export { BASE };

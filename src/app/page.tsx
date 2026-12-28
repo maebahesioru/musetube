@@ -2,7 +2,7 @@ import Link from "next/link";
 import HomeFeed from "@/components/HomeFeed";
 import SubscribedRail from "@/components/SubscribedRail";
 import VideoCard from "@/components/VideoCard";
-import { listVideos } from "@/lib/server";
+import { getGuideVideo, listVideos } from "@/lib/server";
 import { getLang } from "@/lib/langServer";
 import { t as tr } from "@/lib/i18n";
 import { isTestVideo } from "@/lib/testVideo";
@@ -37,10 +37,9 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
 
   // Fixed site guide: musemani's own introduction, kept as a permanent
   // pointer to what MuseTube is, independent of the rotating feature.
-  const guide =
-    mainVideos.find((v) => v.channel?.handle === "musemani" && /自己紹介|はじめまして/.test(v.title)) ??
-    mainVideos.find((v) => v.channel?.handle === "musemani") ??
-    null;
+  // Fetched via a dedicated query (not the latest-60 feed window), so it
+  // does not disappear once newer uploads push it out of that window.
+  const guide = getGuideVideo();
   const featuredIsGuide = !!featured && !!guide && featured.id === guide.id;
   // Channels present on the page, for the viewer's followed-channel rail.
   const railChannels = Array.from(
