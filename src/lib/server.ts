@@ -20,6 +20,25 @@ export function listVideos(opts: { kind?: string; q?: string; channel?: string; 
   const visible = rows.filter((v) => (v.moderation || "ok") === "ok" && v.visibility !== "unlisted" && !(v.publish_at && new Date(v.publish_at).getTime() > Date.now()));
   return visible.slice(0, opts.limit ?? 24).map(publicVideo);
 }
+
+/**
+ * Backfill candidates for the home feed: visible non-Shorts videos older
+ * than the latest-N window (ids below `beforeId`), newest first. The
+ * home feed's per-channel cap used to shrink the feed and merge the
+ * self-introduction spacing; HomeFeed substitutes these older videos
+ * for the spacers the cap cuts (see applyChannelCapWithBackfill).
+ * Filtering by kind happens in SQL; test/intro exclusion is left to the
+ * caller, which applies the same classifiers as the main feed.
+ */
+export function listBackfillVideos(beforeId: number, limit = 60) {
+  if (!beforeId) return [];
+  const db = getDb();
+  const rows = db
+    .prepare("SELECT v.* FROM videos v JOIN channels c ON c.id = v.channel_id WHERE v.id < ? AND v.kind != 'short' ORDER BY v.id DESC LIMIT ?")
+    .all(beforeId, limit * 4) as unknown as VideoRow[];
+  const visible = rows.filter(isVisible);
+  return visible.slice(0, limit).map(publicVideo);
+}
 /** Video id of musemani's self-introduction that serves as the fixed site guide. */
 export const GUIDE_VIDEO_ID = 4;
 

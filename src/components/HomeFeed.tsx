@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import VideoCard, { type VideoCardData } from "./VideoCard";
 import { IconBolt } from "./icons";
 import { CHIPS, classifyVideo, isCategoryName, isIntroVideo } from "@/lib/categories";
-import { spreadByChannel, spreadByChannelAndSeries, collapseSeries, groupLanguageVersions, diversifyFeed, spreadIntros } from "@/lib/feed";
+import { spreadByChannel, spreadByChannelAndSeries, collapseSeries, groupLanguageVersions, diversifyFeed, spreadIntros, applyChannelCapWithBackfill } from "@/lib/feed";
 import Link from "next/link";
 import { getHistory, useStoreTick } from "@/lib/store";
 import { t, type Lang } from "@/lib/i18n";
@@ -92,7 +92,7 @@ const CHIP_LABEL: Record<string, (lang: Lang) => string> = {
   "新しい動画の発見": (l) => t(l, "feed.chipDiscover"),
   "自己紹介以外": (l) => t(l, "feed.chipNonIntro"),
 };
-export default function HomeFeed({ videos, shorts, initialChip, initialLang }: { videos: V[]; shorts: V[]; initialChip?: string; initialLang?: Lang }) {
+export default function HomeFeed({ videos, shorts, backfill, initialChip, initialLang }: { videos: V[]; shorts: V[]; backfill?: V[]; initialChip?: string; initialLang?: Lang }) {
   const lang = useLang(initialLang);
   const [chip, setChip] = useState(initialChip && CHIPS.includes(initialChip) ? initialChip : "すべて");
   // Server-rendered category links (/?chip=…) land here: follow the prop
@@ -188,22 +188,32 @@ export default function HomeFeed({ videos, shorts, initialChip, initialLang }: {
     () => groupLanguageVersions(shorts, lang).map((g) => ({ ...g.rep, versions: g.versions })),
     [shorts, lang],
   );
+  // Backfill pool (older videos from outside the latest window),
+  // language-grouped exactly like the main list. A group that folds
+  // together with an in-window work (any shared version id) is dropped
+  // so the same work never appears twice on the page.
+  const groupedBackfill = useMemo(() => {
+    if (!backfill?.length) return [] as V[];
+    const windowVersionIds = new Set(groupedVideos.flatMap((g) => (g.versions ?? [g]).map((x) => x.id)));
+    return groupLanguageVersions(backfill, lang)
+      .filter((g) => !g.versions.some((x) => windowVersionIds.has(x.id)))
+      .map((g) => ({ ...g.rep, versions: g.versions }));
+  }, [backfill, groupedVideos, lang]);
   // Per-channel cap (3, lowered from 6 in round 2) on the default home view (feedback: one prolific
   // channel's uploads — e.g. a run of article-summary videos — filled the
   // top even after spreading). Videos past the cap stay one click away in
   // the "recently uploaded" chip view, which is uncapped.
+  // Round 4 (Genie): the cap is applied WITH spacer backfill — cutting a
+  // non-intro spacer merged the intros around it (three in a row at the
+  // tail) and shrank the feed, so a cut spacer is substituted at the
+  // same position by an older non-intro from outside the window. The
+  // intro positions (and the first-screen intro share) are unchanged.
   const spreadVideos = useMemo(() => {
     // Intros from different channels also spread (Genie): a run of
     // similar self-introductions in a row reads as spam.
     const spread = spreadIntros(diversifyFeed(spreadByChannelAndSeries(collapseSeries(groupedVideos))), isIntroVideo);
-    const perChannel = new Map<string, number>();
-    return spread.filter((v) => {
-      const h = v.channel?.handle ?? "";
-      const n = (perChannel.get(h) ?? 0) + 1;
-      perChannel.set(h, n);
-      return n <= 3;
-    });
-  }, [groupedVideos]);
+    return applyChannelCapWithBackfill(spread, 3, groupedBackfill, isIntroVideo).feed;
+  }, [groupedVideos, groupedBackfill]);
   const spreadShorts = useMemo(() => spreadIntros(spreadByChannel(groupedShorts), isIntroVideo), [groupedShorts]);
   // Home shelf: at most ONE short per channel. A 3-item cap alone still
   // shows 3 videos from the same uploader when one channel owns almost

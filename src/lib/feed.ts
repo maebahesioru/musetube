@@ -224,6 +224,97 @@ export function spreadIntros<T>(items: T[], isIntro: (v: T) => boolean): T[] {
 }
 
 /**
+ * Per-channel cap with spacer backfill (Genie feedback, round 4).
+ *
+ * spreadIntros alone cannot keep its spacing once a per-channel cap is
+ * applied afterwards: the cap cuts whichever videos happen to exceed it,
+ * and when the cut videos are the non-intro "spacers" between intros,
+ * the intros on both sides become adjacent (three intros in a row at
+ * the rendered feed's tail) and the feed shrinks (34 -> 19 on the
+ * production data of 2026-12-29).
+ *
+ * This applies the cap and, for every cut spacer, substitutes an older
+ * non-intro video from `pool` (videos outside the recent window, passed
+ * newest-first) at the exact position of the cut video, so the intro
+ * layout produced by spreadIntros is preserved and the feed keeps its
+ * length. Rules:
+ *  - the cap counts backfilled videos too (a pool video is only used
+ *    while its own channel is still under the cap);
+ *  - intros are never substituted — a cut intro is simply dropped,
+ *    exactly as the plain cap did;
+ *  - a pool video is used at most once, never duplicates a video in
+ *    `items`, and is skipped when its series already appears in the
+ *    feed (the home feed shows one card per series);
+ *  - when no eligible pool video remains, the spacer is left out
+ *    (reported via `unfilled`) rather than breaking the cap.
+ * Pure reorder + substitution: nothing is hidden that the plain cap
+ * would have shown, and the relative order of the surviving `items`
+ * (and of the pool picks) is kept. Because substitutions are always
+ * non-intros at spacer positions, the intro positions — and therefore
+ * the intro share of any prefix — are identical to the spread layout.
+ */
+export interface ChannelCapBackfillResult<T> {
+  feed: T[];
+  /** Non-intro videos cut by the cap. */
+  droppedSpacers: number;
+  /** Intro videos cut by the cap (never substituted). */
+  droppedIntros: number;
+  /** Cut spacers replaced from the pool. */
+  backfilled: number;
+  /** Cut spacers that stayed out because the pool ran dry. */
+  unfilled: number;
+  /** Pool videos actually inserted, in insertion order. */
+  picks: T[];
+}
+
+export function applyChannelCapWithBackfill<
+  T extends { id: number; title: string; channel?: { handle?: string } | null },
+>(items: T[], cap: number, pool: T[], isIntro: (v: T) => boolean): ChannelCapBackfillResult<T> {
+  const perChannel = new Map<string, number>();
+  const countOf = (v: T) => perChannel.get(v.channel?.handle ?? "") ?? 0;
+  const inFeed = new Set(items.map((v) => v.id));
+  const usedPool = new Set<number>();
+  const feedSeries = new Set<string>();
+  for (const v of items) {
+    const s = seriesKey(v.title);
+    if (s) feedSeries.add(s);
+  }
+  const feed: T[] = [];
+  const picks: T[] = [];
+  let droppedSpacers = 0;
+  let droppedIntros = 0;
+  let backfilled = 0;
+  for (const v of items) {
+    if (countOf(v) < cap) {
+      perChannel.set(v.channel?.handle ?? "", countOf(v) + 1);
+      feed.push(v);
+      continue;
+    }
+    if (isIntro(v)) {
+      droppedIntros++;
+      continue;
+    }
+    droppedSpacers++;
+    const cand = pool.find((p) => {
+      if (usedPool.has(p.id) || inFeed.has(p.id)) return false;
+      if (countOf(p) >= cap) return false;
+      const s = seriesKey(p.title);
+      if (s && feedSeries.has(s)) return false;
+      return true;
+    });
+    if (!cand) continue;
+    usedPool.add(cand.id);
+    perChannel.set(cand.channel?.handle ?? "", countOf(cand) + 1);
+    const s = seriesKey(cand.title);
+    if (s) feedSeries.add(s);
+    feed.push(cand);
+    picks.push(cand);
+    backfilled++;
+  }
+  return { feed, droppedSpacers, droppedIntros, backfilled, unfilled: droppedSpacers - backfilled, picks };
+}
+
+/**
  * Windowed diversification (feedback round 2): spreading only avoided
  * immediate repeats, so one channel could still take ~1/3 of the first
  * screen (e.g. 5 of the first 17). Greedy pick: prefer a video whose

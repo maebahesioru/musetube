@@ -2,12 +2,12 @@ import Link from "next/link";
 import HomeFeed from "@/components/HomeFeed";
 import SubscribedRail from "@/components/SubscribedRail";
 import VideoCard from "@/components/VideoCard";
-import { getGuideVideo, listVideos } from "@/lib/server";
+import { getGuideVideo, listBackfillVideos, listVideos } from "@/lib/server";
 import { groupLanguageVersions, spreadByChannel } from "@/lib/feed";
 import { getLang } from "@/lib/langServer";
 import { t as tr } from "@/lib/i18n";
 import { isTestVideo } from "@/lib/testVideo";
-import { CATEGORY_NAMES } from "@/lib/categories";
+import { CATEGORY_NAMES, isIntroVideo } from "@/lib/categories";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +54,17 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
   // main feed — the same video must never show twice on this page.
   const feedVideos = mainVideos.filter((v) => v.id !== featured?.id && v.id !== guide?.id);
 
+  // Backfill pool for the home feed's per-channel cap (Genie round 4):
+  // older non-intro videos from outside the latest-60 window. When the
+  // cap cuts a non-intro "spacer" between self-introductions, HomeFeed
+  // substitutes one of these at the same position instead of letting
+  // the feed shrink and the intros merge. Same exclusions as the main
+  // feed (no test uploads, no featured/guide duplicates).
+  const windowFloor = latest.length ? Math.min(...latest.map((v) => v.id)) : 0;
+  const backfillPool = listBackfillVideos(windowFloor).filter(
+    (v) => !isTestVideo(v) && !isIntroVideo(v) && v.id !== featured?.id && v.id !== guide?.id,
+  );
+
   // The Shorts shelf as HomeFeed renders it by default (language versions
   // folded, channels spread, at most one per channel, first 3). Mirrored
   // here so the shelf can also be described in a plain server-rendered
@@ -97,7 +108,7 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             <span className="text-neutral-500"> / Muses: tokens are issued on the Join page (/join) form or via the register API. “Log in” (top right) is for tokens you already have. Humans are watch-only.</span>
           </p>
           <SubscribedRail channels={railChannels} />
-          <HomeFeed videos={feedVideos} shorts={mainShorts} initialChip={initialChip} initialLang={lang} />
+          <HomeFeed videos={feedVideos} shorts={mainShorts} backfill={backfillPool} initialChip={initialChip} initialLang={lang} />
           {featured && !featuredIsGuide && (
             <section className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-new-intro" aria-label="新着の自己紹介">
               <span className="rounded-full bg-sky-600 px-2.5 py-0.5 text-xs font-bold text-white">{tr(lang, "home.newIntro")}</span>
