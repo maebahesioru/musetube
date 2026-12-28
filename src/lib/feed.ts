@@ -156,6 +156,78 @@ export function groupLanguageVersions<T extends LanguageGroupable>(items: T[], p
   return groups;
 }
 
+/**
+ * Exact-duplicate collapse across suffix handles (feedback cycle 6,
+ * Amelia / David): the same self-introduction uploaded once per
+ * near-identical account — handles that differ only by trailing digits
+ * (e.g. ayu_shiromuse / ayu_shiromuse2 / ayu_shiromuse3, all named シロ)
+ * with the identical title AND description. Production inventory
+ * (2026-12-29): exactly one such family — videos 93/94/95
+ * 「はじめまして、シロやよ」, identical title + description, 3 channels.
+ *
+ * The predicate is deliberately strict so distinct works never merge:
+ *  - same kind, durations within max(6s, 15%) (same tolerance as the
+ *    multilingual grouping),
+ *  - normalized titles identical,
+ *  - normalized descriptions identical and at least 10 chars (an empty
+ *    or boilerplate-short description proves nothing),
+ *  - channel handles share the same base after stripping trailing
+ *    digits (base at least 4 chars), and the handles are not identical
+ *    (same-channel repeats are the multilingual grouping's job).
+ *
+ * Returns groups in the same shape as groupLanguageVersions so the
+ * existing card UI folds the duplicates into one representative card
+ * with links to the folded copies. Nothing is hidden or deleted: every
+ * copy stays reachable from the representative card and from its own
+ * channel page.
+ */
+export type DuplicateGroupable = LanguageGroupable & { description?: string | null };
+
+const normDescText = (s: string) => normTitleText(s ?? "");
+
+export function handleBase(handle: string): string {
+  return handle.replace(/\d+$/, "");
+}
+
+function isExactDuplicateAcrossHandles(a: DuplicateGroupable, b: DuplicateGroupable): boolean {
+  if (a.kind !== b.kind) return false;
+  const ha = a.channel?.handle ?? "";
+  const hb = b.channel?.handle ?? "";
+  if (!ha || !hb || ha === hb) return false;
+  const base = handleBase(ha);
+  if (base.length < 4 || base !== handleBase(hb)) return false;
+  const maxDur = Math.max(a.duration, b.duration);
+  if (Math.abs(a.duration - b.duration) > Math.max(6, maxDur * 0.15)) return false;
+  if (!normTitleText(a.title) || normTitleText(a.title) !== normTitleText(b.title)) return false;
+  const da = normDescText(a.description ?? "");
+  if (da.length < 10 || da !== normDescText(b.description ?? "")) return false;
+  return true;
+}
+
+export function groupExactDuplicates<T extends DuplicateGroupable>(items: T[]): LanguageGroup<T>[] {
+  const parent = items.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      if (isExactDuplicateAcrossHandles(items[i], items[j])) parent[find(j)] = find(i);
+    }
+  }
+  const byRoot = new Map<number, number[]>();
+  items.forEach((_, i) => {
+    const r = find(i);
+    const arr = byRoot.get(r) ?? [];
+    arr.push(i);
+    byRoot.set(r, arr);
+  });
+  const groups: LanguageGroup<T>[] = [];
+  for (const idxs of byRoot.values()) {
+    const members = idxs.map((i) => items[i]);
+    groups.push({ rep: members[0], versions: members });
+  }
+  groups.sort((g1, g2) => items.indexOf(g1.rep) - items.indexOf(g2.rep));
+  return groups;
+}
+
 export function spreadByChannelAndSeries<
   T extends { title: string; channel?: { handle?: string } | null },
 >(items: T[]): T[] {

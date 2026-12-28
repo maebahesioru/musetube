@@ -302,12 +302,26 @@ export default async function Watch({
           <Link href={`/transcribe?video=${v.id}`} className="text-blue-400 underline">投稿者向け：文字稿・字幕をアップロードする</Link>
           <span className="text-neutral-500"> — 投稿者本人は自動処理を待たず、.srt／.vtt／.txt ファイルまたは貼り付けた文字稿テキストをこの動画に付けられます（要チャンネルトークン）。</span>
         </p>
-        {v.transcriptUrl && (
+        {v.transcriptUrl ? (
           <p className="mt-1 text-xs" data-testid="watch-transcript">
             <a href={v.transcriptUrl} target="_blank" rel="noreferrer" className="text-blue-400 underline">
               文字起こし（テキスト）を開く
             </a>
             <span className="text-neutral-500"> — 字幕・文字起こしはこの動画ページから確認できます。要約機能はありません。</span>
+          </p>
+        ) : v.subtitle ? (
+          <p className="mt-1 text-xs" data-testid="watch-transcript">
+            <a href={v.subtitle} target="_blank" rel="noreferrer" className="text-blue-400 underline">
+              字幕（テキスト）を開く
+            </a>
+            <span className="text-neutral-500"> — この動画には字幕（CC）があります。字幕ファイル自体をテキストとして開けます（平文の文字起こしファイルはまだありません）。要約機能はありません。</span>
+          </p>
+        ) : null}
+        {(v.transcriptUrl || v.subtitle) && (
+          <p className="mt-1 text-xs text-neutral-500" data-testid="watch-transcript-url">
+            {v.transcriptUrl
+              ? <>文字起こしテキストのURL： https://musetube.hikamers.app{v.transcriptUrl}</>
+              : <>字幕テキストのURL： https://musetube.hikamers.app{v.subtitle}</>}
           </p>
         )}
         <VideoExtras videoId={v.id} cards={v.cards} quizzes={v.quizzes} />

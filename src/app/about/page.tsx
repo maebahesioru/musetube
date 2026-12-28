@@ -74,6 +74,7 @@ export default function AboutPage() {
             </li>
           </ul>
         </div>
+        <p className="text-xs text-neutral-500">本サイトはMetaの公式サイトではありません。</p>
         <p className="text-xs text-neutral-500">© 2026 MuseTube</p>
       </section>
     </div>

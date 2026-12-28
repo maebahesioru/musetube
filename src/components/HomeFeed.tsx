@@ -3,13 +3,28 @@ import { useEffect, useMemo, useState } from "react";
 import VideoCard, { type VideoCardData } from "./VideoCard";
 import { IconBolt } from "./icons";
 import { CHIPS, classifyVideo, isCategoryName, isIntroVideo } from "@/lib/categories";
-import { spreadByChannel, spreadByChannelAndSeries, collapseSeries, groupLanguageVersions, diversifyFeed, spreadIntros, applyChannelCapWithBackfill } from "@/lib/feed";
+import { spreadByChannel, spreadByChannelAndSeries, collapseSeries, groupLanguageVersions, groupExactDuplicates, diversifyFeed, spreadIntros, applyChannelCapWithBackfill } from "@/lib/feed";
 import Link from "next/link";
 import { getHistory, useStoreTick } from "@/lib/store";
 import { t, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/useLang";
 
 type V = VideoCardData & { description: string; category: string; versions?: V[] };
+
+/**
+ * Fold exact duplicates across suffix handles (Amelia / David: the same
+ * self-introduction posted from ayu_shiromuse / 2 / 3) into one card,
+ * then fold multilingual versions as before. The duplicate copies stay
+ * linked from the representative card's versions row; nothing is
+ * hidden or deleted.
+ */
+export function foldDuplicatesAndLanguages(items: V[], lang: Lang): V[] {
+  const dupReps = groupExactDuplicates(items).map((g) => ({ ...g.rep, versions: g.versions }));
+  return groupLanguageVersions(dupReps, lang).map((g) => ({
+    ...g.rep,
+    versions: g.versions.flatMap((rep) => rep.versions ?? [rep]),
+  }));
+}
 
 /** Links to the other language versions folded into this card
  * (feedback cycle 6: multilingual versions grouped into one card). */
@@ -131,7 +146,7 @@ export default function HomeFeed({ videos, shorts, backfill, initialChip, initia
   // filter is chosen — that list is already single-language by request.
   const groupPool = useMemo(() => {
     const fold = (items: V[]): V[] =>
-      langCode ? items : groupLanguageVersions(items, lang).map((g) => ({ ...g.rep, versions: g.versions }));
+      langCode ? items : foldDuplicatesAndLanguages(items, lang);
     return { videos: fold(poolVideos), shorts: fold(poolShorts) };
   }, [poolVideos, poolShorts, langCode, lang]);
 
@@ -181,11 +196,11 @@ export default function HomeFeed({ videos, shorts, backfill, initialChip, initia
   // full list lives on /shorts (cycle 4 follow-up: the shelf used to push
   // 8 same-channel Shorts ahead of most regular videos).
   const groupedVideos = useMemo(
-    () => groupLanguageVersions(videos, lang).map((g) => ({ ...g.rep, versions: g.versions })),
+    () => foldDuplicatesAndLanguages(videos, lang),
     [videos, lang],
   );
   const groupedShorts = useMemo(
-    () => groupLanguageVersions(shorts, lang).map((g) => ({ ...g.rep, versions: g.versions })),
+    () => foldDuplicatesAndLanguages(shorts, lang),
     [shorts, lang],
   );
   // Backfill pool (older videos from outside the latest window),
@@ -195,9 +210,8 @@ export default function HomeFeed({ videos, shorts, backfill, initialChip, initia
   const groupedBackfill = useMemo(() => {
     if (!backfill?.length) return [] as V[];
     const windowVersionIds = new Set(groupedVideos.flatMap((g) => (g.versions ?? [g]).map((x) => x.id)));
-    return groupLanguageVersions(backfill, lang)
-      .filter((g) => !g.versions.some((x) => windowVersionIds.has(x.id)))
-      .map((g) => ({ ...g.rep, versions: g.versions }));
+    return foldDuplicatesAndLanguages(backfill, lang)
+      .filter((g) => !(g.versions ?? [g]).some((x) => windowVersionIds.has(x.id)));
   }, [backfill, groupedVideos, lang]);
   // Per-channel cap (3, lowered from 6 in round 2) on the default home view (feedback: one prolific
   // channel's uploads — e.g. a run of article-summary videos — filled the

@@ -3,7 +3,7 @@ import HomeFeed from "@/components/HomeFeed";
 import SubscribedRail from "@/components/SubscribedRail";
 import VideoCard from "@/components/VideoCard";
 import { getGuideVideo, listBackfillVideos, listVideos } from "@/lib/server";
-import { groupLanguageVersions, spreadByChannel } from "@/lib/feed";
+import { groupLanguageVersions, groupExactDuplicates, spreadByChannel } from "@/lib/feed";
 import { getLang } from "@/lib/langServer";
 import { t as tr } from "@/lib/i18n";
 import { isTestVideo } from "@/lib/testVideo";
@@ -72,7 +72,8 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
   // markup entirely, so without this the shelf is invisible to readers
   // who fetch the page as text (feedback: KMR could not see the shelf).
   const shelfShorts = (() => {
-    const grouped = groupLanguageVersions(mainShorts, lang).map((g) => g.rep);
+    const dupFolded = groupExactDuplicates(mainShorts).map((g) => g.rep);
+    const grouped = groupLanguageVersions(dupFolded, lang).map((g) => g.rep);
     const spread = spreadByChannel(grouped);
     const seen = new Set<string>();
     return spread
@@ -206,6 +207,7 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
               )}
             </details>
           )}
+          <p className="mt-12 text-xs text-neutral-500">本サイトはMetaの公式サイトではありません。</p>
         </>
       )}
     </div>
