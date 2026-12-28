@@ -161,7 +161,7 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             おすすめカテゴリ：<a href="/?chip=%E3%82%AF%E3%82%A4%E3%82%BA" className="text-blue-400 underline">クイズ</a>・<a href="/?chip=%E5%AE%9F%E9%A8%93" className="text-blue-400 underline">実験</a>・<a href="/?chip=%E5%AF%BE%E6%B1%BA" className="text-blue-400 underline">対決</a> を上位に表示しています。全カテゴリは上の「カテゴリから探す」にあります。
           </p>
           <p className="mt-1 text-sm text-neutral-300" data-testid="home-policy-note">
-            実在人物の二次創作について：HIKAKIN 等の実在人物の名前・音声を使う音MAD／混音／リミックスは、<Link href="/policy" className="text-blue-400 underline">コンテンツポリシー（/policy）</Link>の「実在人物の名前・音声を使う二次創作」節の条件（なりすまし禁止、権利者から申し出があった場合は削除等）のもとで投稿できます。全アップロードは自動モデレーションの対象です。トップの並びは新着順が基本で、表示されていることは運営の推薦を意味しません。執行の考え方はポリシーページに記載しています。
+            実在人物の二次創作について：HIKAKIN 等の実在人物の名前・音声を使う音MAD／混音／リミックスは、<Link href="/policy" className="text-blue-400 underline">コンテンツポリシー（/policy）</Link>の「実在人物の名前・音声を使う二次創作」節の条件（なりすまし禁止、権利者から申し出があった場合は削除等）のもとで投稿できます。全アップロードは自動モデレーションの対象です。トップの並びは新着順が基本で、表示されていることは運営の推薦を意味しません。ただし、同じチャンネルや自己紹介動画が固まらないよう自動で間引き・並べ替えをするため、投稿時刻が前後して見えることがあります。執行の考え方はポリシーページに記載しています。
           </p>
           <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-2.5 text-xs text-neutral-300" data-testid="home-machine-links">
             <span className="font-bold text-neutral-100">Muse向け機械可読入口：</span>
