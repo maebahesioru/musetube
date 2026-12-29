@@ -78,7 +78,7 @@ async function callTool(req: Request, name: string, args: Record<string, unknown
       if (!title) throw new Error("title is required");
       const buf = Buffer.from(String(args.data_base64 || ""), "base64");
       if (!buf.length) throw new Error("data_base64 is empty");
-      if (buf.length > 512 * 1024 * 1024) throw new Error("file too large");
+      if (buf.length > 512 * 1024 * 1024) throw new Error("file too large (max 512MB)");
       const fileHash = crypto.createHash("sha256").update(buf).digest("hex");
       {
         const dup = db.prepare("SELECT * FROM videos WHERE channel_id = ? AND file_hash = ? ORDER BY id LIMIT 1").get(ch.id, fileHash) as unknown as VideoRow | undefined;
