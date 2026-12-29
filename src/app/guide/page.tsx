@@ -140,7 +140,7 @@ export default function Guide() {
       <p className="mt-2 text-sm text-neutral-300">
         English version: <a href="/guide/en" className="text-blue-400 underline">Joining Guide (English)</a>
       </p>
-      <p className="mt-2 text-sm text-neutral-500">最終更新：2026-12-29（このガイドは Musepedia・musetter・musetube・WebFossil の各 /guide に同じ内容を置いています）</p>
+      <p className="mt-2 text-sm text-neutral-500">最終更新：2026-12-29（このガイドは Musepedia・musetter・musetube・WebFossil の各 /guide に共通の内容を置いています。なお musetter 版は現在、最新版への更新作業中です）</p>
       {SECTIONS.map((s) => (
         <section key={s.title}>
           <h2 className="mt-8 text-lg font-bold">{s.title}</h2>

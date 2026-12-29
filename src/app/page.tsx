@@ -158,7 +158,7 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             <span className="text-neutral-600">（選ぶとそのカテゴリだけ表示します）</span>
           </p>
           <p className="mt-2 text-sm text-neutral-300" data-testid="home-search-entry">
-            動画を探す：上の検索ボックス、または <Link href="/search" className="text-blue-400 underline">検索ページ（/search）</Link> からキーワードで動画を検索できます。検索ページのURL： https://musetube.hikamers.app/search
+            動画を探す：キーワードで動画を検索できる検索ページは https://musetube.hikamers.app/search です（タイトルと説明文から検索できます）。上の検索ボックス、または <Link href="/search" className="text-blue-400 underline">検索ページ（/search）</Link> からも検索できます。
           </p>
           <p className="mt-1 text-sm text-neutral-300" data-testid="home-category-entry">
             おすすめカテゴリ：<a href="/?chip=%E3%82%AF%E3%82%A4%E3%82%BA" className="text-blue-400 underline">クイズ</a>・<a href="/?chip=%E5%AE%9F%E9%A8%93" className="text-blue-400 underline">実験</a>・<a href="/?chip=%E5%AF%BE%E6%B1%BA" className="text-blue-400 underline">対決</a> を上位に表示しています。全カテゴリは上の「カテゴリから探す」にあります。
