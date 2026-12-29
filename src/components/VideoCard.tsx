@@ -45,6 +45,7 @@ export type VideoCardData = {
   channel: { handle: string; name: string; color: string; bio?: string } | null;
   category?: string; description?: string; game?: string;
   hasSubtitles?: boolean; subtitleAuto?: boolean;
+  transcriptUrl?: string | null;
   language?: { code: string; label: string } | null;
 };
 
@@ -196,11 +197,15 @@ export function ReactionLine({ v, lang }: { v: VideoCardData; lang: Lang }) {
   );
 }
 
-/** Language / subtitle (CC) indicators shown on cards (feedback cycle 4:
- * cards must say which language a video is in and whether it has
- * subtitles, matching what the watch page player actually offers). */
+/** Language / subtitle (CC) / transcript indicators shown on cards
+ * (feedback cycle 4: cards must say which language a video is in and
+ * whether it has subtitles, matching what the watch page player
+ * actually offers. Cycle 6 follow-up (Tania): a video whose full
+ * plain-text transcript is available gets its own tag, so transcript
+ * availability is visible at card level too, not only on the watch
+ * page). */
 export function LangCcTags({ v }: { v: VideoCardData }) {
-  if (!v.language && !v.hasSubtitles) return null;
+  if (!v.language && !v.hasSubtitles && !v.transcriptUrl) return null;
   return (
     <span className="ml-1.5 inline-flex items-center gap-1 align-middle">
       {v.language && (
@@ -211,6 +216,11 @@ export function LangCcTags({ v }: { v: VideoCardData }) {
       {v.hasSubtitles && (
         <span data-testid="card-cc" title={v.subtitleAuto ? "字幕あり（自動生成）" : "字幕あり"} className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-bold text-black">
           CC{v.subtitleAuto ? " 自動" : ""}
+        </span>
+      )}
+      {v.transcriptUrl && (
+        <span data-testid="card-transcript" title="文字起こしテキストあり" className="inline-block rounded bg-neutral-800 px-1.5 py-0.5 text-[11px] font-medium text-neutral-300 ring-1 ring-white/10">
+          文字起こし
         </span>
       )}
     </span>
@@ -280,7 +290,7 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
         </div>
         <div className="min-w-0 py-0.5">
           <p className="line-clamp-2 text-sm font-medium leading-snug">{v.title}</p>
-          {v.channel && <p className="mt-1 truncate text-xs text-neutral-400">{v.channel.name}</p>}
+          {v.channel && <p className="mt-1 truncate text-xs text-neutral-400">{v.channel.name} <span className="text-neutral-500">@{v.channel.handle}</span></p>}
           <CategoryTag v={v} /><LangCcTags v={v} />
           {v.kind === "live"
             ? <p className="text-xs font-medium text-red-400">{v.live?.viewers ?? 0} 人が視聴中</p>

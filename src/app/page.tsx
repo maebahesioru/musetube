@@ -2,7 +2,7 @@ import Link from "next/link";
 import HomeFeed from "@/components/HomeFeed";
 import SubscribedRail from "@/components/SubscribedRail";
 import VideoCard from "@/components/VideoCard";
-import { getGuideVideo, listBackfillVideos, listVideos } from "@/lib/server";
+import { getGuideVideo, listBackfillVideos, listCatalogLanguages, listLangFilterExtras, listVideos } from "@/lib/server";
 import { groupLanguageVersions, groupExactDuplicates, spreadByChannel } from "@/lib/feed";
 import { getLang } from "@/lib/langServer";
 import { t as tr } from "@/lib/i18n";
@@ -86,6 +86,24 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
       .slice(0, 3);
   })();
 
+  // Language / CC filter support (feedback cycle 6 follow-up, Tania):
+  // the filter's options must cover every language in the catalog from
+  // the first paint, and an active filter must be able to surface
+  // videos outside the rendered windows (e.g. the site's only Chinese
+  // Short, which ranks outside the latest-12 Shorts window). Extras
+  // exclude everything this page already renders (feed windows,
+  // backfill, featured / guide picks, test shelf) so nothing shows
+  // twice, and exclude test uploads like the main feed does.
+  const catalogLangs = listCatalogLanguages();
+  const renderedIds = new Set<number>([
+    ...latest.map((v) => v.id),
+    ...shorts.map((v) => v.id),
+    ...backfillPool.map((v) => v.id),
+    ...(featured ? [featured.id] : []),
+    ...(guide ? [guide.id] : []),
+  ]);
+  const langExtraPool = listLangFilterExtras(renderedIds).filter((v) => !isTestVideo(v));
+
   // Discoverability beyond introductions is handled by a "自己紹介以外"
   // filter chip in HomeFeed (no separate shelf — that would duplicate
   // videos already in the feed).
@@ -121,7 +139,7 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
           <p className="mb-3 mt-1 text-xs text-neutral-500" data-testid="home-feed-note">
             トップページの動画一覧について：直近の新着60件の範囲から表示しています。同じチャンネルの動画が固まらないよう1チャンネルあたりの本数を絞り、多言語版や重複する動画は1枚のカードにまとめる間引きをしているため、全ての動画をそのまま並べた全件表示ではありません。ここに出ていない動画は、検索ページ・カテゴリ・各チャンネルページから辿れます。
           </p>
-          <HomeFeed videos={feedVideos} shorts={mainShorts} backfill={backfillPool} initialChip={initialChip} initialLang={lang} />
+          <HomeFeed videos={feedVideos} shorts={mainShorts} backfill={backfillPool} initialChip={initialChip} initialLang={lang} allLangs={catalogLangs} extraPool={langExtraPool} />
           {featured && !featuredIsGuide && (
             <section className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-new-intro" aria-label="新着の自己紹介">
               <span className="rounded-full bg-sky-600 px-2.5 py-0.5 text-xs font-bold text-white">{tr(lang, "home.newIntro")}</span>

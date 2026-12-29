@@ -39,6 +39,35 @@ export function listBackfillVideos(beforeId: number, limit = 60) {
   const visible = rows.filter(isVisible);
   return visible.slice(0, limit).map(publicVideo);
 }
+/**
+ * Distinct content languages across the WHOLE visible catalog, in
+ * newest-first appearance order. The home language filter must list
+ * every language the site actually has from the first paint — deriving
+ * the options from the latest-60 / latest-12 windows alone dropped
+ * languages whose only videos sit outside those windows (feedback
+ * cycle 6 follow-up, Tania: the site's only Chinese video is a Short
+ * ranked 13th of 24, so 中文 never appeared in the filter).
+ */
+export function listCatalogLanguages(): { code: string; label: string }[] {
+  const seen = new Map<string, string>();
+  for (const v of listVideos({ limit: 1000 })) {
+    if (v.language && !seen.has(v.language.code)) seen.set(v.language.code, v.language.label);
+  }
+  return [...seen.entries()].map(([code, label]) => ({ code, label }));
+}
+
+/**
+ * Visible videos NOT covered by the home page's rendered windows
+ * (latest feed, Shorts shelf, backfill pool, featured / guide picks,
+ * test shelf), for the home language / CC filters: when a filter is
+ * active the result pool must span the whole catalog, otherwise a
+ * language that exists only outside the windows filters to an empty
+ * list even though matching videos exist (same Tania follow-up).
+ */
+export function listLangFilterExtras(excludeIds: Set<number>) {
+  return listVideos({ limit: 1000 }).filter((v) => !excludeIds.has(v.id));
+}
+
 /** Video id of musemani's self-introduction that serves as the fixed site guide. */
 export const GUIDE_VIDEO_ID = 4;
 

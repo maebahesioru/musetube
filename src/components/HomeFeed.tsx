@@ -26,11 +26,18 @@ export function foldDuplicatesAndLanguages(items: V[], lang: Lang): V[] {
   }));
 }
 
-/** Links to the other language versions folded into this card
- * (feedback cycle 6: multilingual versions grouped into one card). */
+/** Links to the other versions folded into this card (feedback
+ * cycle 6: multilingual versions grouped into one card). Same-language
+ * entries are not translations but duplicate posts of the same work
+ * from another channel (e.g. the three channels all named シロ):
+ * those chips carry the channel handle — and the row heading changes
+ * — so same-titled, same-named posts can be told apart (feedback
+ * cycle 6 follow-up, Tania: 同名「シロ」の見分け). */
 function VersionsRow({ v, lang }: { v: V; lang: Lang }) {
   const others = (v.versions ?? []).filter((o) => o.id !== v.id);
   if (!others.length) return null;
+  const isCopy = (o: V) => (o.language?.code ?? "") === (v.language?.code ?? "");
+  const allCopies = others.every(isCopy);
   const labelCount = new Map<string, number>();
   for (const o of others) {
     const l = o.language?.label ?? "";
@@ -38,18 +45,21 @@ function VersionsRow({ v, lang }: { v: V; lang: Lang }) {
   }
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid="card-versions">
-      <span className="text-[11px] text-neutral-500">{t(lang, "feed.otherVersions")}:</span>
+      <span className="text-[11px] text-neutral-500">{t(lang, allCopies ? "feed.sameWorkCopies" : "feed.otherVersions")}:</span>
       {others.map((o) => {
         const label = o.language?.label ?? o.title.slice(0, 12);
         const dup = (labelCount.get(o.language?.label ?? "") ?? 0) > 1;
+        const suffix = isCopy(o) && o.channel?.handle
+          ? ` ・@${o.channel.handle}`
+          : dup ? ` ・${o.title.slice(0, 10)}` : "";
         return (
           <Link
             key={o.id}
             href={o.kind === "short" ? `/shorts?id=${o.id}` : `/watch/${o.id}`}
-            title={o.title}
+            title={o.channel ? `${o.title}（${o.channel.name} @${o.channel.handle}）` : o.title}
             className="rounded bg-neutral-800 px-1.5 py-0.5 text-[11px] font-medium text-neutral-300 ring-1 ring-white/10 hover:bg-neutral-700"
           >
-            {label}{dup ? ` ・${o.title.slice(0, 10)}` : ""}
+            {label}{suffix}
           </Link>
         );
       })}
@@ -107,7 +117,7 @@ const CHIP_LABEL: Record<string, (lang: Lang) => string> = {
   "新しい動画の発見": (l) => t(l, "feed.chipDiscover"),
   "自己紹介以外": (l) => t(l, "feed.chipNonIntro"),
 };
-export default function HomeFeed({ videos, shorts, backfill, initialChip, initialLang }: { videos: V[]; shorts: V[]; backfill?: V[]; initialChip?: string; initialLang?: Lang }) {
+export default function HomeFeed({ videos, shorts, backfill, initialChip, initialLang, allLangs, extraPool }: { videos: V[]; shorts: V[]; backfill?: V[]; initialChip?: string; initialLang?: Lang; allLangs?: { code: string; label: string }[]; extraPool?: V[] }) {
   const lang = useLang(initialLang);
   const [chip, setChip] = useState(initialChip && CHIPS.includes(initialChip) ? initialChip : "すべて");
   // Server-rendered category links (/?chip=…) land here: follow the prop
@@ -124,12 +134,17 @@ export default function HomeFeed({ videos, shorts, backfill, initialChip, initia
   // top of every chip view, including the default layout.
   const [langCode, setLangCode] = useState("");
   const [ccOnly, setCcOnly] = useState(false);
+  // Filter options come from the whole catalog when the server
+  // provides them: deriving them from the rendered windows alone hid
+  // languages whose only videos sit outside the windows, so they never
+  // appeared in the filter on first paint (Tania, cycle 6 follow-up).
   const langOptions = useMemo(() => {
+    if (allLangs?.length) return allLangs.map((l) => [l.code, l.label] as [string, string]);
     const m = new Map<string, string>();
     for (const v of [...videos, ...shorts]) if (v.language) m.set(v.language.code, v.language.label);
     return [...m.entries()];
-  }, [videos, shorts]);
-  const anySubtitled = useMemo(() => [...videos, ...shorts].some((v) => v.hasSubtitles), [videos, shorts]);
+  }, [videos, shorts, allLangs]);
+  const anySubtitled = useMemo(() => [...videos, ...shorts, ...(extraPool ?? [])].some((v) => v.hasSubtitles), [videos, shorts, extraPool]);
   const poolVideos = useMemo(
     () => videos.filter((v) => (!langCode || v.language?.code === langCode) && (!ccOnly || v.hasSubtitles)),
     [videos, langCode, ccOnly],
@@ -140,6 +155,19 @@ export default function HomeFeed({ videos, shorts, backfill, initialChip, initia
   );
   const discoverActive = langCode !== "" || ccOnly;
 
+  // Catalog extras outside the rendered windows join the pool only
+  // while a language / CC filter is active, so an active filter can
+  // surface every matching video on the site (the default and chip
+  // views keep their windowed pools unchanged).
+  const extraVideos = useMemo(
+    () => (extraPool ?? []).filter((v) => v.kind !== "short" && (!langCode || v.language?.code === langCode) && (!ccOnly || v.hasSubtitles)),
+    [extraPool, langCode, ccOnly],
+  );
+  const extraShorts = useMemo(
+    () => (extraPool ?? []).filter((v) => v.kind === "short" && (!langCode || v.language?.code === langCode) && (!ccOnly || v.hasSubtitles)),
+    [extraPool, langCode, ccOnly],
+  );
+
   // Multilingual grouping (feedback cycle 6): fold versions of the same
   // work into one representative card (preferring the UI language) with
   // links to the other versions. Disabled while an explicit language
@@ -147,8 +175,10 @@ export default function HomeFeed({ videos, shorts, backfill, initialChip, initia
   const groupPool = useMemo(() => {
     const fold = (items: V[]): V[] =>
       langCode ? items : foldDuplicatesAndLanguages(items, lang);
-    return { videos: fold(poolVideos), shorts: fold(poolShorts) };
-  }, [poolVideos, poolShorts, langCode, lang]);
+    const pv = discoverActive ? [...poolVideos, ...extraVideos] : poolVideos;
+    const ps = discoverActive ? [...poolShorts, ...extraShorts] : poolShorts;
+    return { videos: fold(pv), shorts: fold(ps) };
+  }, [poolVideos, poolShorts, langCode, lang, discoverActive, extraVideos, extraShorts]);
 
   const select = (c: string) => {
     setChip(c);
