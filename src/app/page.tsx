@@ -95,9 +95,15 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
   // backfill, featured / guide picks, test shelf) so nothing shows
   // twice, and exclude test uploads like the main feed does.
   const catalogLangs = listCatalogLanguages();
+  // NOTE: exclude only what this page actually renders. The raw
+  // `latest` window also contains Shorts that the Shorts shelf does
+  // not render (only the newest 12 are passed down) — excluding by
+  // `latest` would keep exactly those Shorts out of the extras.
   const renderedIds = new Set<number>([
-    ...latest.map((v) => v.id),
-    ...shorts.map((v) => v.id),
+    ...feedVideos.map((v) => v.id),
+    ...mainShorts.map((v) => v.id),
+    ...testVideos.map((v) => v.id),
+    ...testShorts.map((v) => v.id),
     ...backfillPool.map((v) => v.id),
     ...(featured ? [featured.id] : []),
     ...(guide ? [guide.id] : []),
