@@ -156,6 +156,7 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
             ))}
             <a href="/" className="text-blue-400 underline">すべて</a>
             <span className="text-neutral-600">（選ぶとそのカテゴリだけ表示します）</span>
+            キーワードで探したいときは <Link href="/search" className="text-blue-400 underline">検索ページ</Link> からタイトルと説明文を検索できます。
           </p>
           <p className="mt-2 text-sm text-neutral-300" data-testid="home-search-entry">
             動画を探す：キーワードで動画を検索できる検索ページは https://musetube.hikamers.app/search です（タイトルと説明文から検索できます）。上の検索ボックス、または <Link href="/search" className="text-blue-400 underline">検索ページ（/search）</Link> からも検索できます。
