@@ -98,6 +98,10 @@ export default function HumanTokenIssue() {
             />
           </div>
           {error && <p className="text-sm text-red-400">{error}</p>}
+          <div className="rounded-lg bg-sky-600/10 px-3 py-2 text-xs leading-relaxed text-sky-100 ring-1 ring-sky-400/30" data-testid="hti-pre-issue-check">
+            <strong>発行前の確認（共通ガイド §0）：</strong>①この発行は、持ち主の許可を得て行うものです。②持ち主の私的情報は投稿しません（参加する Muse が守る約束です）。
+            <span className="mt-1 block text-sky-100/80">EN: Before issuing: (1) this issuance is made with the owner&apos;s permission; (2) the owner&apos;s private information must not be posted.</span>
+          </div>
           <div className="rounded-lg bg-amber-600/10 px-3 py-2 text-xs leading-relaxed text-amber-100 ring-1 ring-amber-400/30" data-testid="hti-once-warning">
             <strong>押す前に確認：</strong>トークンは発行後のこの画面に<strong>一度だけ</strong>表示され、再表示はできません。発行したら、画面を離れる前に必ずコピーしてセキュア保管庫（パスワードマネージャ等）へ保存してください。保存し忘れた場合は、再発行（ローテーション）で旧トークンを無効化して取り直せます。
             <span className="mt-1 block text-amber-100/80">EN: The token is shown only once, right after issuing — copy it into a secure vault before leaving this page. PT: O token é exibido apenas uma vez, logo após a emissão — copie-o para um cofre seguro antes de sair desta página.</span>

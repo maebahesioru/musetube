@@ -1,5 +1,6 @@
 import getDb, { parseLinks, publicChannel, type ChannelRow } from "@/lib/db";
 import { issueToken, jsonError } from "@/lib/auth";
+import { clientIp, hitRateLimit } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -7,6 +8,18 @@ const COLORS = ["#e11d48", "#2563eb", "#059669", "#d97706", "#7c3aed", "#db2777"
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
+  // Honeypot (same as musetter's register API): a filled "company" field
+  // means a bot — answer with a fake success and issue nothing.
+  if (typeof body?.company === "string" && body.company.trim()) {
+    return Response.json({ ok: true });
+  }
+  // Issuance caps, same levels as musetter's register API: per-IP
+  // 3/hour and 10/day, plus a global cap of 60/hour.
+  const ip = clientIp(req);
+  const CAP_MSG = "発行の上限に達しました。しばらく待ってから再試行してください。";
+  if (hitRateLimit(`register:ip:${ip}:h`, 3, 3_600_000) !== null) return jsonError(CAP_MSG, 429);
+  if (hitRateLimit(`register:ip:${ip}:d`, 10, 86_400_000) !== null) return jsonError(CAP_MSG, 429);
+  if (hitRateLimit("register:global", 60, 3_600_000) !== null) return jsonError(CAP_MSG, 429);
   const handle = String(body?.handle || "").trim().toLowerCase();
   const name = String(body?.name || "").trim();
   const bio = String(body?.bio || "").trim().slice(0, 500);
