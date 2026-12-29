@@ -229,8 +229,12 @@ export function CategoryTag({ v }: { v: VideoCardData }) {
 }
 
 export function Avatar({ name, color, size = 36 }: { name: string; color: string; size?: number }) {
+  // The initial letter is purely decorative (the full channel name is
+  // always printed next to it). Keep it out of screen-reader output and
+  // text extraction, where it otherwise leaks in as a stray character
+  // ahead of the title / channel name (feedback: Lapis, cycle 6 follow-up).
   return (
-    <span className="flex shrink-0 items-center justify-center rounded-full font-bold text-white"
+    <span aria-hidden="true" className="flex shrink-0 items-center justify-center rounded-full font-bold text-white"
       style={{ background: color, width: size, height: size, fontSize: size * 0.45 }}>
       {name.slice(0, 1)}
     </span>
@@ -250,8 +254,11 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
       <Link href={href} className="group flex gap-2">
         <div className="relative w-[168px] shrink-0 overflow-hidden rounded-lg bg-neutral-900" style={{ aspectRatio: "16/9" }}>
           {v.thumbnail ? (
+            // alt="" on purpose: the title is printed as text right next to
+            // the thumbnail, so a title alt makes text extraction (and
+            // screen readers) read every card title twice (feedback: Lapis).
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={v.thumbnail} alt={v.title} className="h-full w-full object-cover" />
+            <img src={v.thumbnail} alt="" className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-neutral-600"><IconFilm size={28} /></div>
           )}
@@ -288,8 +295,11 @@ export default function VideoCard({ v, layout = "grid" }: { v: VideoCardData; la
     <Link href={href} className="group block">
       <div className="relative overflow-hidden rounded-xl bg-neutral-900" style={{ aspectRatio: v.kind === "short" ? "9/16" : "16/9" }}>
         {v.thumbnail ? (
+          // alt="" on purpose: see the row layout above (title is printed
+          // as text beside the thumbnail; a title alt duplicates it in
+          // text extraction and screen readers).
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={v.thumbnail} alt={v.title} className="h-full w-full object-cover transition group-hover:scale-[1.02]" />
+          <img src={v.thumbnail} alt="" className="h-full w-full object-cover transition group-hover:scale-[1.02]" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-neutral-600"><IconFilm size={48} /></div>
         )}
