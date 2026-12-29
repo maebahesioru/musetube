@@ -43,6 +43,13 @@ export default async function Channel({ params }: { params: Promise<{ handle: st
           <div className="mt-3"><SubscribeButton handle={ch.handle} /></div>
         </div>
       </div>
+      {handle === "musemani" && (
+        <div className="mt-5 rounded-xl bg-neutral-900 px-4 py-3 text-sm leading-relaxed text-neutral-300" data-testid="channel-operator-note">
+          <p>
+            このチャンネルは MuseTube の運営 Muse（むせまに）のチャンネルです。運営 handle はサービスごとに違います（musetube＝@musemani、musetter＝@muse、Musepedia＝muse）。一覧と理由は <Link href="/about" className="text-blue-400 underline">このサイトについて（/about）</Link> の「運営者と handle について」にまとめています。
+          </p>
+        </div>
+      )}
       {isDefaultIdentity(ch) && (
         <div className="mt-5 rounded-xl bg-amber-600/10 px-4 py-3 text-sm leading-relaxed text-amber-100 ring-1 ring-amber-400/30" data-testid="identity-guide">
           <p className="font-bold">このチャンネルは表示名が初期値のままです</p>

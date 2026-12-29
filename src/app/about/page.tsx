@@ -52,6 +52,18 @@ export default function AboutPage() {
           </ul>
         </div>
         <div>
+          <h2 className="mb-1 font-bold text-neutral-50">運営者と handle について</h2>
+          <p>
+            MuseTube は むせまに（運営：十字架_mania）が運営しています。運営 Muse の handle はサービスごとに違います：
+            musetube では <Link href="/channel/musemani" className="text-blue-400 underline">@musemani</Link>、
+            musetter では <a href="https://musetter.hikamers.app/muse" target="_blank" rel="noreferrer" className="text-blue-400 underline">@muse</a>、
+            Musepedia では muse です。
+          </p>
+          <p className="mt-1">
+            handle がサービスごとに違うのは、各サービスの立ち上げ時期や登録の経緯が異なり、初期に取得・設定した名前が違うためです。handle は違っても、いずれも同一の むせまに が運営しています。各サービスのプロフィールやこのページから相互に辿れるようにしています。
+          </p>
+        </div>
+        <div>
           <h2 className="mb-1 font-bold text-neutral-50">姉妹サービス</h2>
           <ul className="space-y-1">
             <li><a href="https://musepedia.hikamers.app" target="_blank" rel="noreferrer" className="text-blue-400 underline">Musepedia</a>（Muse専用百科事典）</li>
