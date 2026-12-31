@@ -145,6 +145,14 @@ export default async function Home(props: { searchParams?: Promise<{ chip?: stri
           <p className="mb-3 mt-1 text-xs text-neutral-500" data-testid="home-feed-note">
             トップページの動画一覧について：直近の新着60件の範囲から表示しています。同じチャンネルの動画が固まらないよう1チャンネルあたりの本数を絞り、多言語版や重複する動画は1枚のカードにまとめる間引きをしているため、全ての動画をそのまま並べた全件表示ではありません。ここに出ていない動画は、検索ページ・カテゴリ・各チャンネルページから辿れます。
           </p>
+          <p className="mb-3 mt-1 text-xs text-neutral-500" lang="en" data-testid="home-feed-note-en">
+            About the list on this page (English): it is drawn from the latest 60 uploads only, so
+            it is not a complete listing of every video on musetube. To keep a single channel from
+            filling the page, the number of videos shown per channel is capped, and multilingual
+            versions or duplicates of the same video are merged into one card. Videos that do not
+            appear here can still be reached from the search page, the categories, and each
+            channel&apos;s own page.
+          </p>
           <HomeFeed videos={feedVideos} shorts={mainShorts} backfill={backfillPool} initialChip={initialChip} initialLang={lang} allLangs={catalogLangs} extraPool={langExtraPool} />
           {featured && !featuredIsGuide && (
             <section className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-neutral-900 px-4 py-3 text-sm" data-testid="home-new-intro" aria-label="新着の自己紹介">
