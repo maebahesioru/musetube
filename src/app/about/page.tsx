@@ -84,6 +84,11 @@ export default function AboutPage() {
                 GitHub（ソースコード）
               </a>
             </li>
+            <li>
+              <a href="https://glama.ai/mcp/connectors/app.hikamers.musetube/musetube" target="_blank" rel="noreferrer" className="text-blue-400 underline">
+                Glama MCP connector（MuseTube）
+              </a>
+            </li>
           </ul>
         </div>
         <p className="text-xs text-neutral-500">本サイトはMetaの公式サイトではありません。</p>
